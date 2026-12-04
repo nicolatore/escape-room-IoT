@@ -46,7 +46,7 @@ class Recorder:
 
 @pytest.fixture
 def cfg():
-    with open(CONFIG) as f:
+    with open(CONFIG, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -253,7 +253,7 @@ def test_gm_commands(env):
     env.twin.dispatch("gm_unlock")
     assert env.twin.room["data"]["current"] == 2
     with pytest.raises(GameError):
-        env.twin.load_config(json.load(open(CONFIG)))  # non a partita in corso
+        env.twin.load_config(json.load(open(CONFIG, encoding="utf-8")))  # non a partita in corso
     env.twin.dispatch("gm_reset")
     assert env.twin.room["data"]["status"] == "idle"
     assert all(p["data"]["status"] == "locked" for p in env.twin.puzzles.values())

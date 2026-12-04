@@ -23,7 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 class FlaskServer:
     def __init__(self, edge_config_path="config/edge.yaml"):
-        with open(edge_config_path) as f:
+        with open(edge_config_path, encoding="utf-8") as f:
             self.edge_cfg = yaml.safe_load(f)
         self.app = Flask(__name__)
         CORS(self.app)
@@ -47,7 +47,7 @@ class FlaskServer:
         twin, controller = build_twin(db_service, self.gateway, schema_registry=schema_registry)
         self.gateway.attach(twin, controller)
 
-        with open(self.edge_cfg["room_config"]) as f:
+        with open(self.edge_cfg["room_config"], encoding="utf-8") as f:
             twin.load_config(json.load(f))
         register_dt_document(twin, dt_factory)
 

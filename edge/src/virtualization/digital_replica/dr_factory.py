@@ -14,7 +14,7 @@ class DRFactory:
 
     def _load_schema(self, path: str) -> Dict:
         try:
-            with open(path, "r") as file:
+            with open(path, "r", encoding="utf-8") as file:
                 return yaml.safe_load(file)
         except Exception as e:
             raise ValueError(f"Failed to load schema: {str(e)}")

@@ -9,7 +9,7 @@ class SchemaRegistry:
     def load_schema(self, schema_type: str, yaml_path: str) -> None:
         """Load schema from YAML file"""
         try:
-            with open(yaml_path, "r") as file:
+            with open(yaml_path, "r", encoding="utf-8") as file:
                 raw_schema = yaml.safe_load(file)
 
             if not raw_schema or "schemas" not in raw_schema:
