@@ -7,7 +7,7 @@ Un'escape room in cui gli oggetti della stanza sono "intelligenti": due nodi (N1
 | Cartella | Contenuto | Stato |
 | --- | --- | --- |
 | `edge/` | Digital Twin, servizi, API del game master, broker MQTT, simulatore dei nodi | Fatto, con test |
-| `firmware/` | Sketch di N1 e N2 | Da fare |
+| `firmware/` | Sketch di N1 e N2 (vedi [firmware/README.md](firmware/README.md)) | Scritto, da provare sulle schede |
 | `ui/` | Display giocatori, dashboard GM, web app spettatori | Da fare |
 | `cloud/` | Backend spettatori e statistiche | Da fare |
 
