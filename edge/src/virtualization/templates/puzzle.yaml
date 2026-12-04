@@ -1,0 +1,59 @@
+# DR Enigma: una per oggetto reale della stanza (E1-E7).
+# I tempi di gioco sono float (secondi epoch): servono ai calcoli in tempo reale.
+schemas:
+  common_fields:
+    _id: str
+    type: str                  # "puzzle"
+    profile:
+      name: str                # "E4 · Il telecomando"
+      description: str
+      order: int               # 1-7
+      kind: str                # sequence | code | path | simultaneous | states
+      sensors: List[Dict]      # {sensor_id, node_id, required_state?}
+      actuators: List[Dict]    # {actuator_id, node_id, on_solve}
+      solution: Dict           # sequenza, codice o percorso: mai pubblicata
+      riddle: str
+      hints: List[str]
+      reveal: str              # testo mostrato sul display quando l'enigma è risolto (E3)
+    metadata:
+      created_at: datetime
+      updated_at: datetime
+      config_version: int
+  entity:
+    data:
+      status: str              # locked | active | frozen | solved
+      sensor_states: Dict      # sensor_id -> ultimo stato
+      buffer: List[str]        # tag (E1) o cifre (E4)
+      position: int            # E6
+      last_press: Dict         # E7: sensor_id -> istante di arrivo
+      errors: List             # finestra FR9 (istanti)
+      activated_at: float
+      frozen_until: float
+      solved_at: float
+      hints_used: int
+      auto_hint_given: bool
+  validations:
+    mandatory_fields:
+      root: [_id, type]
+      profile: [name, order, kind, sensors, solution]
+      metadata: [created_at, updated_at]
+    type_constraints:
+      status:
+        type: str
+        enum: [locked, active, frozen, solved]
+      order:
+        type: int
+        min: 1
+        max: 7
+      hints_used:
+        type: int
+        min: 0
+    initialization:
+      status: locked
+      sensor_states: {}
+      buffer: []
+      position: 0
+      last_press: {}
+      errors: []
+      hints_used: 0
+      auto_hint_given: false

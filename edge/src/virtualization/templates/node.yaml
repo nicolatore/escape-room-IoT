@@ -1,0 +1,44 @@
+# DR Nodo: N1 (ESP8266) e N2 (Uno R4 WiFi).
+schemas:
+  common_fields:
+    _id: str
+    type: str                  # "node"
+    profile:
+      name: str                # "N1"
+      board: str               # "ESP8266" | "Uno R4 WiFi"
+      sensors: List[Dict]      # {sensor_id, pin, puzzle_id, kind}
+      actuators: List[Dict]    # {actuator_id, pin, puzzle_id}
+      sensor_params: Dict      # sensor_id -> soglie e debounce, inviati su node/<id>/config
+      battery_threshold: int   # 20
+    metadata:
+      created_at: datetime
+      updated_at: datetime
+      config_version: int
+  entity:
+    data:
+      online: bool
+      last_seen: float
+      last_seq: int
+      emergency: bool
+      battery_alerted: bool
+      pending_cmds: List[Dict]   # {cmd_id, action, target, sent_at, attempts}
+      actuator_states: Dict      # target -> ultimo comando, reinviato al ritorno online
+      measurements: List[Dict]   # {measure_type: "battery", value, timestamp}
+  validations:
+    mandatory_fields:
+      root: [_id, type]
+      profile: [name, board, sensors, actuators]
+      metadata: [created_at, updated_at]
+    type_constraints:
+      battery_threshold:
+        type: int
+        min: 0
+        max: 100
+    initialization:
+      online: false
+      last_seq: 0
+      emergency: false
+      battery_alerted: false
+      pending_cmds: []
+      actuator_states: {}
+      measurements: []

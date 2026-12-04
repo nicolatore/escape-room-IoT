@@ -1,0 +1,15 @@
+# Configurazione dell'edge (laptop). I parametri di gioco stanno in room_config.json.
+mqtt:
+  host: "localhost"
+  port: 1883
+  prefix: "escape/room1/"
+  client_id: "edge-game-engine"
+http:
+  host: "0.0.0.0"
+  port: 5000
+game_master:
+  # Token per le API del game master (header "Authorization: Bearer <token>").
+  # Cambiatelo prima della demo.
+  token: "cambia-questo-token"
+room_config: "config/room_config.json"
+tick_s: 0.5

@@ -1,0 +1,327 @@
+"""Test del DT "Escape room" con MongoDB finto (mongomock), orologio finto e MQTT registrato."""
+import copy
+import json
+import os
+
+import mongomock
+import pytest
+
+from src.application.mqtt_gateway import route
+from src.application.runtime import build_twin
+from src.digital_twin.escape_room import GameError
+from src.services.database_service import DatabaseService
+from src.virtualization.config_validation import validate_room_config
+from src.virtualization.digital_replica.schema_registry import SchemaRegistry
+
+CONFIG = os.path.join(os.path.dirname(__file__), "..", "config", "room_config.json")
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def now(self):
+        return self.t
+
+    def advance(self, s):
+        self.t += s
+
+
+class Recorder:
+    def __init__(self):
+        self.msgs = []
+
+    def publish(self, topic, payload, retain=False, qos=0):
+        self.msgs.append((topic, json.loads(json.dumps(payload, default=str)), retain))
+
+    def last(self, topic):
+        for t, p, _ in reversed(self.msgs):
+            if t == topic:
+                return p
+        return None
+
+    def all(self, topic):
+        return [p for t, p, _ in self.msgs if t == topic]
+
+
+@pytest.fixture
+def cfg():
+    with open(CONFIG) as f:
+        return json.load(f)
+
+
+@pytest.fixture
+def env(cfg):
+    reg = SchemaRegistry()
+    db = DatabaseService("mongodb://test", "test_db", reg, client_factory=mongomock.MongoClient)
+    db.connect()
+    pub, clock = Recorder(), FakeClock()
+    twin, ctrl = build_twin(db, pub, clock, reg)
+    twin.load_config(cfg)
+    seq = {"N1": 0, "N2": 0}
+
+    def ev(node, kind, sensor=None, value=None, **extra):
+        seq[node] += 1
+        msg = {"seq": seq[node], "type": kind, **extra}
+        if sensor:
+            msg.update(sensor=sensor, value=value)
+        return route(twin, ctrl, f"node/{node}/event", msg)
+
+    def tick(s=0.5):
+        clock.advance(s)
+        with twin.lock:
+            twin.dispatch("tick", t=clock.now())
+
+    class E:
+        pass
+    e = E()
+    e.twin, e.ctrl, e.pub, e.clock, e.db, e.ev, e.tick = twin, ctrl, pub, clock, db, ev, tick
+    e.start = lambda team="Squadra": twin.dispatch("gm_start", team=team)
+    return e
+
+
+def solve_all(e, upto=7):
+    steps = {
+        1: lambda: [e.ev("N1", "input", "rfid_1", u) for u in ("UID_TAG_1", "UID_TAG_2", "UID_TAG_3")],
+        2: lambda: e.ev("N2", "action", "flame_1", 1),
+        3: lambda: (e.ev("N1", "action", "mpu_1", "down"), e.ev("N1", "action", "mpu_2", "up")),
+        4: lambda: [e.ev("N2", "input", "ir_1", k) for k in ("4", "7", "1", "2", "OK")],
+        5: lambda: (e.ev("N2", "action", "hall_1", 1), e.ev("N2", "action", "hall_2", 1)),
+        6: lambda: [e.ev("N2", "action", "joystick", m) for m in ("up", "up", "right", "right", "down", "right")],
+        7: lambda: (e.ev("N1", "action", "btn_a", 1), e.clock.advance(0.1), e.ev("N2", "action", "btn_b", 1)),
+    }
+    for i in range(1, upto + 1):
+        e.clock.advance(30)
+        steps[i]()
+
+
+def test_config_valid(cfg):
+    assert validate_room_config(cfg) == []
+
+
+def test_config_errors(cfg):
+    bad = copy.deepcopy(cfg)
+    bad["puzzles"][3]["solution"]["code"] = "abc"
+    bad["puzzles"][0]["sensors"][0]["sensor_id"] = "non_esiste"
+    errs = validate_room_config(bad)
+    assert any("E4" in x for x in errs) and any("non_esiste" in x for x in errs)
+
+
+def test_full_game_won(env):
+    env.start()
+    assert env.twin.room["data"]["current"] == 1
+    solve_all(env)
+    room = env.twin.room["data"]
+    assert room["status"] == "won" and room["solved"] == [1, 2, 3, 4, 5, 6, 7]
+    summary = env.pub.last("game/summary")
+    assert summary["result"] == "won" and len(summary["puzzles"]) == 7
+    assert all(p["solved"] for p in summary["puzzles"])
+    assert env.pub.last("fx/cmd")["effect"] == "victory"
+    assert env.db.find_docs("matches")[0]["result"] == "won"
+    # E1 apre la scatola, E2 accende il LED rosso
+    cmds = env.pub.all("node/N1/cmd") + env.pub.all("node/N2/cmd")
+    assert any(c["action"] == "unlock" and c["target"] == "servo_1" for c in cmds)
+    assert any(c["action"] == "set" and c.get("value") == "red" for c in cmds)
+    # E3 mostra il codice per E4
+    assert "4712" in " ".join(env.pub.last("game/state")["revealed"])
+
+
+def test_public_state_hides_solutions(env):
+    env.start()
+    solve_all(env, upto=3)
+    env.ev("N2", "input", "ir_1", "4")
+    public = env.pub.last("game/public")
+    assert set(public) == {"match_id", "status", "solved", "current", "title", "remaining_s"}
+    assert public["solved"] == [1, 2, 3] and public["current"] == 4
+    assert env.pub.last("game/state")["input"] == "4"
+
+
+def test_inactive_puzzle_ignored(env):
+    env.start()
+    assert env.ev("N2", "input", "ir_1", "4") is not None
+    assert env.twin.puzzles["E4"]["data"]["buffer"] == []
+
+
+def test_duplicate_seq_dropped(env):
+    env.start()
+    msg = {"seq": 99, "type": "input", "sensor": "rfid_1", "value": "UID_TAG_1"}
+    assert route(env.twin, env.ctrl, "node/N1/event", msg) == "forwarded"
+    assert route(env.twin, env.ctrl, "node/N1/event", msg) == "duplicate"
+    assert env.twin.puzzles["E1"]["data"]["buffer"] == ["UID_TAG_1"]
+
+
+def test_bruteforce_alert_after_five_errors_in_20s(env):
+    env.start()
+    for i in range(4):
+        env.ev("N1", "input", "rfid_1", "X"); env.ev("N1", "input", "rfid_1", "Y"); env.ev("N1", "input", "rfid_1", "Z")
+        env.clock.advance(3)
+    assert env.pub.last("game/alert") is None
+    env.ev("N1", "input", "rfid_1", "X"); env.ev("N1", "input", "rfid_1", "Y"); env.ev("N1", "input", "rfid_1", "Z")
+    a = env.pub.last("game/alert")
+    assert a["type"] == "brute_force" and a["puzzle"] == "E1"
+    assert env.twin.puzzles["E1"]["data"]["errors"] == []
+
+
+def test_slow_errors_no_alert(env):
+    env.start()
+    for i in range(6):
+        for u in ("X", "Y", "Z"):
+            env.ev("N1", "input", "rfid_1", u)
+        env.clock.advance(6)
+    assert env.pub.last("game/alert") is None
+
+
+def test_wrong_code_counts_as_error(env):
+    env.start()
+    solve_all(env, upto=3)
+    for k in ("1", "1", "1", "1", "OK"):
+        env.ev("N2", "input", "ir_1", k)
+    assert len(env.twin.puzzles["E4"]["data"]["errors"]) == 1
+    assert env.twin.room["data"]["current"] == 4
+
+
+def test_simultaneous_window(env):
+    env.start()
+    solve_all(env, upto=6)
+    env.ev("N1", "action", "btn_a", 1)
+    env.clock.advance(0.5)  # oltre i 300 ms
+    env.ev("N2", "action", "btn_b", 1)
+    assert env.twin.room["data"]["status"] == "running"
+    env.clock.advance(0.2)
+    env.ev("N1", "action", "btn_a", 1)
+    assert env.twin.room["data"]["status"] == "won"
+
+
+def test_wrong_move_ignored(env):
+    env.start()
+    solve_all(env, upto=5)
+    env.ev("N2", "action", "joystick", "up")
+    env.ev("N2", "action", "joystick", "left")  # sbagliata: ignorata
+    assert env.twin.puzzles["E6"]["data"]["position"] == 1
+
+
+def test_state_puzzle_already_in_place(env):
+    env.start()
+    # calamite messe al loro posto mentre E5 non è ancora attivo
+    env.ev("N2", "action", "hall_1", 1)
+    env.ev("N2", "action", "hall_2", 1)
+    solve_all(env, upto=4)
+    assert env.twin.puzzles["E5"]["data"]["status"] == "solved"
+    assert env.twin.room["data"]["current"] == 6
+
+
+def test_time_up_and_auto_hint(env):
+    env.start()
+    env.tick(299)
+    assert env.twin.room["data"]["hints"] == []
+    env.tick(2)  # oltre i 300 s di default
+    hints = env.twin.room["data"]["hints"]
+    assert len(hints) == 1 and hints[0]["source"] == "auto"
+    env.tick(400)
+    assert len(env.twin.room["data"]["hints"]) == 1  # al massimo uno per enigma
+    env.tick(3600)
+    assert env.twin.room["data"]["status"] == "lost"
+    assert env.pub.last("game/summary")["result"] == "lost"
+
+
+def test_interventions(env):
+    env.start()
+    end = env.twin.room["data"]["end_at"]
+    r = env.twin.dispatch("spectator_intervention", intervention_id="i-1", type="time", spectator="s1", delta_s=-20)
+    assert r == ["time"] and env.twin.room["data"]["end_at"] == end - 20
+    assert env.twin.dispatch("spectator_intervention", intervention_id="i-1", type="time", delta_s=-20) == ["duplicate"]
+    env.twin.dispatch("spectator_intervention", intervention_id="i-2", type="time", delta_s=500)
+    assert env.twin.room["data"]["end_at"] == end  # limitato a ±20 s
+    env.twin.dispatch("spectator_intervention", intervention_id="i-3", type="freeze")
+    assert env.twin.puzzles["E1"]["data"]["status"] == "frozen"
+    env.ev("N1", "input", "rfid_1", "UID_TAG_1")
+    assert env.twin.puzzles["E1"]["data"]["buffer"] == []  # ignorato durante il blocco
+    env.tick(11)
+    assert env.twin.puzzles["E1"]["data"]["status"] == "active"
+    env.twin.dispatch("spectator_intervention", intervention_id="i-4", type="disturb")
+    assert env.pub.last("fx/cmd")["effect"] == "disturb"
+
+
+def test_gm_commands(env):
+    with pytest.raises(GameError):
+        env.twin.dispatch("gm_hint", text="ciao")
+    env.start()
+    with pytest.raises(GameError):
+        env.start()
+    env.twin.dispatch("gm_hint", text="Guardate sotto il tavolo")
+    assert env.twin.room["data"]["hints"][-1] == {"source": "gm", "puzzle": "E1", "text": "Guardate sotto il tavolo"}
+    env.twin.dispatch("gm_unlock")
+    assert env.twin.room["data"]["current"] == 2
+    with pytest.raises(GameError):
+        env.twin.load_config(json.load(open(CONFIG)))  # non a partita in corso
+    env.twin.dispatch("gm_reset")
+    assert env.twin.room["data"]["status"] == "idle"
+    assert all(p["data"]["status"] == "locked" for p in env.twin.puzzles.values())
+
+
+def test_emergency_ends_game(env):
+    env.start()
+    env.ev("N1", "emergency")
+    assert env.twin.room["data"]["status"] == "emergency"
+    assert env.pub.last("game/alert")["level"] == "critical" or any(
+        a["type"] == "emergency" for a in env.pub.all("game/alert"))
+    assert env.pub.last("game/summary")["result"] == "emergency"
+
+
+def test_ack_retry_then_alert(env):
+    env.start()
+    solve_all(env, upto=1)
+    pending = env.twin.nodes["N1"]["data"]["pending_cmds"]
+    unlock = [c for c in pending if c["action"] == "unlock"][0]
+    for c in list(pending):
+        if c["cmd_id"] != unlock["cmd_id"]:
+            env.ev("N1", "ack", cmd_id=c["cmd_id"])
+    n_before = len([m for m in env.pub.all("node/N1/cmd") if m["cmd_id"] == unlock["cmd_id"]])
+    env.tick(1.1); env.tick(1.1)
+    n_after = len([m for m in env.pub.all("node/N1/cmd") if m["cmd_id"] == unlock["cmd_id"]])
+    assert n_after == n_before + 2  # due reinvii con lo stesso cmd_id
+    env.tick(1.1)
+    assert env.pub.last("game/alert")["type"] == "command_failed"
+    assert env.twin.nodes["N1"]["data"]["pending_cmds"] == []
+
+
+def test_ack_clears_pending(env):
+    env.start()
+    for c in list(env.twin.nodes["N2"]["data"]["pending_cmds"]):
+        env.ev("N2", "ack", cmd_id=c["cmd_id"])
+    assert env.twin.nodes["N2"]["data"]["pending_cmds"] == []
+
+
+def test_node_offline_and_back(env):
+    route(env.twin, env.ctrl, "node/N1/status", {"online": True, "battery": None})
+    env.start()
+    solve_all(env, upto=1)  # servo aperto
+    route(env.twin, env.ctrl, "node/N1/status", {"online": False})
+    assert env.pub.last("game/alert")["type"] == "node_offline"
+    n = len(env.pub.all("node/N1/cmd"))
+    route(env.twin, env.ctrl, "node/N1/status", {"online": True, "battery": None})
+    resent = env.pub.all("node/N1/cmd")[n:]
+    assert any(c["action"] == "unlock" and c["target"] == "servo_1" for c in resent)
+    # dopo il riavvio il seq riparte da 1 e non viene scambiato per un duplicato
+    assert route(env.twin, env.ctrl, "node/N1/event", {"seq": 1, "type": "action", "sensor": "mpu_1", "value": "down"}) == "forwarded"
+
+
+def test_battery_alert_once(env):
+    route(env.twin, env.ctrl, "node/N2/status", {"online": True, "battery": 80})
+    route(env.twin, env.ctrl, "node/N2/status", {"online": True, "battery": 15})
+    route(env.twin, env.ctrl, "node/N2/status", {"online": True, "battery": 14})
+    assert [a["type"] for a in env.pub.all("game/alert")] == ["battery_low"]
+
+
+def test_tamper_alert(env):
+    env.ev("N1", "tamper", sensor="vibration")
+    assert env.pub.last("game/alert")["type"] == "tamper"
+
+
+def test_drs_persisted(env):
+    env.start()
+    solve_all(env, upto=2)
+    stored = env.db.find_docs("puzzle_collection", {"_id": "E2"})[0]
+    assert stored["data"]["status"] == "solved"
+    assert env.db.find_docs("room_collection")[0]["data"]["current"] == 3
+    assert len(env.twin.digital_replicas) == 10

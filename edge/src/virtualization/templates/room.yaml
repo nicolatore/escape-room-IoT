@@ -1,0 +1,54 @@
+# DR Stanza: la stanza e la partita. Nel profilo tutti i parametri numerici (FR5, NFR-U1).
+schemas:
+  common_fields:
+    _id: str
+    type: str                  # "room"
+    profile:
+      name: str
+      duration_s: int
+      time_delta_s: int        # 20
+      freeze_s: int            # 10
+      max_interventions: int   # 3 per spettatore (controllato dal cloud)
+      simultaneity_ms: int     # 300
+      bruteforce: Dict         # {errors: 5, window_s: 20}
+      auto_hint: Dict          # {factor: 1.5, min_matches: 5, default_s: 300}
+      ack: Dict                # {timeout_s: 1, attempts: 3}
+    metadata:
+      created_at: datetime
+      updated_at: datetime
+      config_version: int
+  entity:
+    data:
+      status: str              # idle | running | won | lost | emergency
+      match_id: str
+      team: str
+      started_at: float
+      end_at: float
+      ended_at: float
+      current: int
+      solved: List
+      hints: List[Dict]        # {source: gm | auto | spectator, puzzle, text}
+      revealed: List[str]
+      interventions: List[Dict]   # {intervention_id, spectator, type, at}
+      last_event: Dict
+  validations:
+    mandatory_fields:
+      root: [_id, type]
+      profile: [name, duration_s]
+      metadata: [created_at, updated_at]
+    type_constraints:
+      status:
+        type: str
+        enum: [idle, running, won, lost, emergency]
+      current:
+        type: int
+        min: 0
+        max: 7
+    initialization:
+      status: idle
+      current: 0
+      solved: []
+      hints: []
+      revealed: []
+      interventions: []
+      last_event: {}

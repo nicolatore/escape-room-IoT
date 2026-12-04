@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "room": {
+    "name": "Smart Escape Room",
+    "duration_s": 3600,
+    "time_delta_s": 20,
+    "freeze_s": 10,
+    "max_interventions": 3,
+    "simultaneity_ms": 300,
+    "bruteforce": {"errors": 5, "window_s": 20},
+    "auto_hint": {"factor": 1.5, "min_matches": 5, "default_s": 300},
+    "ack": {"timeout_s": 1, "attempts": 3}
+  },
+  "nodes": [
+    {
+      "id": "N1",
+      "board": "ESP8266",
+      "battery_threshold": 20,
+      "sensors": [
+        {"sensor_id": "rfid_1", "pin": "D5-D8, D0", "puzzle_id": "E1", "kind": "rfid"},
+        {"sensor_id": "mpu_1", "pin": "I2C 0x68", "puzzle_id": "E3", "kind": "orientation"},
+        {"sensor_id": "mpu_2", "pin": "I2C 0x69", "puzzle_id": "E3", "kind": "orientation"},
+        {"sensor_id": "btn_a", "pin": "D3", "puzzle_id": "E7", "kind": "button"}
+      ],
+      "actuators": [
+        {"actuator_id": "servo_1", "pin": "D4", "puzzle_id": "E1"}
+      ],
+      "sensor_params": {
+        "rfid_1": {"debounce_ms": 300},
+        "mpu_1": {"threshold_g": 0.6},
+        "mpu_2": {"threshold_g": 0.6},
+        "btn_a": {"debounce_ms": 30}
+      }
+    },
+    {
+      "id": "N2",
+      "board": "Uno R4 WiFi",
+      "battery_threshold": 20,
+      "sensors": [
+        {"sensor_id": "flame_1", "pin": "A0", "puzzle_id": "E2", "kind": "flame"},
+        {"sensor_id": "ir_1", "pin": "D2", "puzzle_id": "E4", "kind": "ir"},
+        {"sensor_id": "hall_1", "pin": "A1", "puzzle_id": "E5", "kind": "hall"},
+        {"sensor_id": "hall_2", "pin": "A2", "puzzle_id": "E5", "kind": "hall"},
+        {"sensor_id": "joystick", "pin": "A3, A4", "puzzle_id": "E6", "kind": "joystick"},
+        {"sensor_id": "btn_b", "pin": "D4", "puzzle_id": "E7", "kind": "button"}
+      ],
+      "actuators": [
+        {"actuator_id": "led_rgb", "pin": "D10, D11", "puzzle_id": "E2"},
+        {"actuator_id": "room_led", "pin": "D5", "puzzle_id": null},
+        {"actuator_id": "buzzer", "pin": "D8", "puzzle_id": null}
+      ],
+      "sensor_params": {
+        "flame_1": {"threshold": 500, "debounce_ms": 200},
+        "hall_1": {"threshold": 600},
+        "hall_2": {"threshold": 600},
+        "joystick": {"threshold": 300},
+        "btn_b": {"debounce_ms": 30}
+      }
+    }
+  ],
+  "puzzles": [
+    {
+      "id": "E1", "order": 1, "name": "E1 · Tag colorati", "kind": "sequence",
+      "description": "Posizionare gli oggetti colorati nel punto giusto, nell'ordine corretto",
+      "sensors": [{"sensor_id": "rfid_1", "node_id": "N1"}],
+      "solution": {"sequence": ["UID_TAG_1", "UID_TAG_2", "UID_TAG_3"]},
+      "actuators": [{"actuator_id": "servo_1", "node_id": "N1", "on_solve": "unlock"}],
+      "riddle": "[Indovinello dell'enigma 1]",
+      "hints": ["[Indizio 1 per E1]", "[Indizio 2 per E1]"]
+    },
+    {
+      "id": "E2", "order": 2, "name": "E2 · La fiamma", "kind": "states",
+      "description": "Avvicinare l'accendino al sensore",
+      "sensors": [{"sensor_id": "flame_1", "node_id": "N2", "required_state": 1}],
+      "solution": {},
+      "actuators": [{"actuator_id": "led_rgb", "node_id": "N2", "on_solve": "red"}],
+      "riddle": "[Indovinello dell'enigma 2]",
+      "hints": ["[Indizio per E2]"]
+    },
+    {
+      "id": "E3", "order": 3, "name": "E3 · Oggetti capovolti", "kind": "states",
+      "description": "Capovolgere gli oggetti nel modo corretto",
+      "sensors": [
+        {"sensor_id": "mpu_1", "node_id": "N1", "required_state": "down"},
+        {"sensor_id": "mpu_2", "node_id": "N1", "required_state": "up"}
+      ],
+      "solution": {},
+      "actuators": [],
+      "reveal": "Codice per il prossimo enigma: 4712",
+      "riddle": "[Indovinello dell'enigma 3]",
+      "hints": ["[Indizio per E3]"]
+    },
+    {
+      "id": "E4", "order": 4, "name": "E4 · Il telecomando", "kind": "code",
+      "description": "Inserire il codice con il telecomando",
+      "sensors": [{"sensor_id": "ir_1", "node_id": "N2"}],
+      "solution": {"code": "4712", "confirm_key": "OK"},
+      "actuators": [],
+      "riddle": "[Indovinello dell'enigma 4]",
+      "hints": ["[Indizio per E4]"]
+    },
+    {
+      "id": "E5", "order": 5, "name": "E5 · Le calamite", "kind": "states",
+      "description": "Attaccare le calamite nel posto corretto",
+      "sensors": [
+        {"sensor_id": "hall_1", "node_id": "N2", "required_state": 1},
+        {"sensor_id": "hall_2", "node_id": "N2", "required_state": 1}
+      ],
+      "solution": {},
+      "actuators": [],
+      "riddle": "[Indovinello dell'enigma 5]",
+      "hints": ["[Indizio per E5]"]
+    },
+    {
+      "id": "E6", "order": 6, "name": "E6 · Il percorso", "kind": "path",
+      "description": "Eseguire il percorso corretto con il joystick",
+      "sensors": [{"sensor_id": "joystick", "node_id": "N2"}],
+      "solution": {"path": ["up", "up", "right", "right", "down", "right"]},
+      "actuators": [],
+      "riddle": "[Indovinello dell'enigma 6]",
+      "hints": ["[Indizio per E6]"]
+    },
+    {
+      "id": "E7", "order": 7, "name": "E7 · Due bottoni", "kind": "simultaneous",
+      "description": "Premere i due bottoni contemporaneamente",
+      "sensors": [
+        {"sensor_id": "btn_a", "node_id": "N1"},
+        {"sensor_id": "btn_b", "node_id": "N2"}
+      ],
+      "solution": {},
+      "actuators": [],
+      "riddle": "[Indovinello dell'enigma 7]",
+      "hints": ["[Indizio per E7]"]
+    }
+  ]
+}
