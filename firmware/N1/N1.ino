@@ -34,6 +34,7 @@
 #include <Wire.h>
 #include <Servo.h>
 #include "secrets.h"
+#include "tipi.h"     // strutture usate come parametri: l'IDE Arduino le vuole in un header
 
 // ---------------- identità e topic ----------------
 #define NODE_ID      "N1"
@@ -107,7 +108,7 @@ void flushQueue() {
 
 // ---------------- invio eventi ----------------
 // queueIfOffline = false per i bottoni: rimandarli in ritardo falserebbe la simultaneità (E7)
-void sendEvent(JsonDocument &doc, bool queueIfOffline = true) {
+void sendEvent(JsonDocument &doc, bool queueIfOffline) {
   doc["seq"] = ++seq;
   String out;
   serializeJson(doc, out);
@@ -116,13 +117,13 @@ void sendEvent(JsonDocument &doc, bool queueIfOffline = true) {
   if (queueIfOffline) enqueue(out);
 }
 
-void sendSensor(const char *type, const char *sensor, const String &value, bool queueIfOffline = true) {
+void sendSensor(const char *type, const char *sensor, const String &value, bool queueIfOffline) {
   JsonDocument doc;
   doc["type"] = type; doc["sensor"] = sensor; doc["value"] = value;
   sendEvent(doc, queueIfOffline);
 }
 
-void sendSensor(const char *type, const char *sensor, int value, bool queueIfOffline = true) {
+void sendSensor(const char *type, const char *sensor, int value, bool queueIfOffline) {
   JsonDocument doc;
   doc["type"] = type; doc["sensor"] = sensor; doc["value"] = value;
   sendEvent(doc, queueIfOffline);
@@ -179,17 +180,10 @@ void pollRfid() {
   tagUid = uid;
   if (uid == lastSentUid && now - lastSentAt < rfidDebounceMs) return;  // rimbalzo
   lastSentUid = uid; lastSentAt = now;
-  sendSensor("input", "rfid_1", uid);
+  sendSensor("input", "rfid_1", uid, true);
 }
 
 // ======================= E3: due GY-521 =======================
-struct Mpu {
-  const char *id; uint8_t addr; bool ok;
-  String state;       // stato mandato all'edge: "up", "down" o "" se non ancora noto
-  String candidate;   // stato letto, in attesa di essere stabile
-  unsigned long candidateSince;
-  unsigned long lastRetry;
-};
 Mpu mpus[2] = {{"mpu_1", MPU1_ADDR, false, "", "", 0, 0}, {"mpu_2", MPU2_ADDR, false, "", "", 0, 0}};
 unsigned long lastMpuPoll = 0;
 
@@ -227,7 +221,7 @@ void pollMpus() {
     if (s != m.candidate) { m.candidate = s; m.candidateSince = now; continue; }
     if (s != m.state && now - m.candidateSince >= MPU_STABLE_MS) {
       m.state = s;
-      sendSensor("action", m.id, s);
+      sendSensor("action", m.id, s, true);
     }
   }
 }
@@ -291,7 +285,7 @@ void pollEmergency() {
 // Dopo un "reset" o una riconnessione l'edge ha azzerato gli stati: glieli rimandiamo.
 void sendCurrentStates() {
   for (Mpu &m : mpus)
-    if (m.state.length()) sendSensor("action", m.id, m.state);
+    if (m.state.length()) sendSensor("action", m.id, m.state, true);
 }
 
 // ======================= comandi e config =======================

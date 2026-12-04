@@ -40,6 +40,7 @@
 #define DECODE_NEC          // solo il protocollo del telecomando dei kit: sketch più piccolo
 #include <IRremote.hpp>
 #include "secrets.h"
+#include "tipi.h"     // strutture usate come parametri: l'IDE Arduino le vuole in un header
 
 // ---------------- identità e topic ----------------
 #define NODE_ID      "N2"
@@ -121,7 +122,7 @@ void flushQueue() {
 }
 
 // ---------------- invio eventi ----------------
-void sendEvent(JsonDocument &doc, bool queueIfOffline = true) {
+void sendEvent(JsonDocument &doc, bool queueIfOffline) {
   doc["seq"] = ++seq;
   String out;
   serializeJson(doc, out);
@@ -130,13 +131,13 @@ void sendEvent(JsonDocument &doc, bool queueIfOffline = true) {
   if (queueIfOffline) enqueue(out);
 }
 
-void sendSensor(const char *type, const char *sensor, const String &value, bool queueIfOffline = true) {
+void sendSensor(const char *type, const char *sensor, const String &value, bool queueIfOffline) {
   JsonDocument doc;
   doc["type"] = type; doc["sensor"] = sensor; doc["value"] = value;
   sendEvent(doc, queueIfOffline);
 }
 
-void sendSensor(const char *type, const char *sensor, int value, bool queueIfOffline = true) {
+void sendSensor(const char *type, const char *sensor, int value, bool queueIfOffline) {
   JsonDocument doc;
   doc["type"] = type; doc["sensor"] = sensor; doc["value"] = value;
   sendEvent(doc, queueIfOffline);
@@ -150,9 +151,6 @@ void sendAck(const char *cmdId) {
 
 // ======================= E2 fiamma, E5 Hall =======================
 // Stato binario con attesa di stabilità: si manda solo quando cambia.
-struct Binary {
-  const char *id; int state; int candidate; unsigned long since;
-};
 Binary flame = {"flame_1", -1, -1, 0};
 Binary halls[2] = {{"hall_1", -1, -1, 0}, {"hall_2", -1, -1, 0}};
 
@@ -161,7 +159,7 @@ void updateBinary(Binary &b, int reading, uint16_t stableMs) {
   if (reading != b.candidate) { b.candidate = reading; b.since = now; return; }
   if (reading != b.state && now - b.since >= stableMs) {
     b.state = reading;
-    sendSensor("action", b.id, reading);
+    sendSensor("action", b.id, reading, true);
   }
 }
 
@@ -186,7 +184,7 @@ void updateJoystick() {
   const char *move = nullptr;
   if (abs(dx) >= abs(dy) && abs(dx) > joyThreshold) move = dx > 0 ? "right" : "left";
   else if (abs(dy) > joyThreshold)                  move = dy < 0 ? "up" : "down";
-  if (move) { joyArmed = false; sendSensor("action", "joystick", String(move)); }
+  if (move) { joyArmed = false; sendSensor("action", "joystick", String(move), true); }
 }
 
 unsigned long lastAnalog = 0;
@@ -210,7 +208,6 @@ void pollAnalog() {
 // ======================= E4 telecomando IR =======================
 // Comandi NEC del telecomando a 21 tasti dei kit (già verificati nel test).
 // Il tasto PLAY/PAUSE fa da conferma: viene mandato come "OK", come vuole il config dell'edge.
-struct Key { uint8_t cmd; const char *name; };
 const Key KEYS[] = {
   {0x16, "0"}, {0x0C, "1"}, {0x18, "2"}, {0x5E, "3"}, {0x08, "4"}, {0x1C, "5"},
   {0x5A, "6"}, {0x42, "7"}, {0x52, "8"}, {0x4A, "9"}, {0x43, "OK"},
@@ -225,7 +222,7 @@ void pollIr() {
   if (!repeat && d.protocol == NEC) {
     const char *name = nullptr;
     for (const Key &k : KEYS) if (k.cmd == d.command) name = k.name;
-    if (name) sendSensor("input", "ir_1", String(name));
+    if (name) sendSensor("input", "ir_1", String(name), true);
     else { Serial.print(F("Tasto IR sconosciuto: 0x")); Serial.println(d.command, HEX); }
   }
   IrReceiver.resume();
@@ -327,9 +324,9 @@ void pollEmergency() {
 
 // ======================= stati da rimandare =======================
 void sendCurrentStates() {
-  if (flame.state >= 0) sendSensor("action", flame.id, flame.state);
+  if (flame.state >= 0) sendSensor("action", flame.id, flame.state, true);
   for (Binary &h : halls)
-    if (h.state >= 0) sendSensor("action", h.id, h.state);
+    if (h.state >= 0) sendSensor("action", h.id, h.state, true);
 }
 
 // ======================= comandi, config, effetti =======================
