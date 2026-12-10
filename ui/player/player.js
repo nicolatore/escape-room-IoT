@@ -270,6 +270,10 @@
     setConn(true, "Collegato");
     firstState = true;   // al ricollegamento non ripetere l'ultimo evento
     client.subscribe([`${PREFIX}game/state`, `${PREFIX}game/alert`], { qos: 1 });
+    setTimeout(() => {   // broker raggiunto, ma l'edge non ha (ancora) pubblicato lo stato
+      if (!state) overlay("waiting", "Protocollo NOVA", TEXT.waiting,
+                          "Collegato al broker, ma nessuno stato dall'edge: controllate che app.py sia avviato.");
+    }, 4000);
   });
   client.on("reconnect", () => setConn(false, "Riconnessione…"));
   client.on("offline", () => setConn(false, "Edge non raggiungibile"));

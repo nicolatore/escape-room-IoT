@@ -41,6 +41,8 @@ class MqttGateway:
         log.info("Connesso al broker MQTT (%s)", reason_code)
         for t in ("node/+/event", "node/+/status", "spectator/intervention"):
             client.subscribe(self.prefix + t, qos=1)
+        if self.twin is not None:
+            self.twin.republish_retained()  # stato e config di nuovo disponibili per display e nodi
 
     def _on_message(self, client, userdata, message):
         topic = message.topic[len(self.prefix):] if message.topic.startswith(self.prefix) else message.topic

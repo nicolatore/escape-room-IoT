@@ -238,6 +238,23 @@ class EscapeRoomTwin(DigitalTwin):
                 "title": p["profile"]["name"] if p and d.get("status") == "running" else None,
                 "remaining_s": self.remaining_s()}
 
+    def republish_retained(self) -> None:
+        """Ripubblica i messaggi retained (config dei nodi e stato) a ogni connessione al broker.
+
+        Il config si carica all'avvio, prima che il client MQTT sia collegato: se il
+        broker parte dopo l'edge, o viene riavviato, senza questo il display e i nodi
+        resterebbero senza stato finché non succede qualcosa nella partita.
+        """
+        with self.lock:
+            if not self.room:
+                return
+            version = self.room["metadata"].get("config_version")
+            for node_id, node in self.nodes.items():
+                self.publish(f"node/{node_id}/config",
+                             {"version": version, "sensors": node["profile"]["sensor_params"]},
+                             retain=True, qos=1)
+            self.publish_state(public=True)
+
     def publish_state(self, public: bool = False) -> None:
         self.publish("game/state", self.game_state(), retain=True, qos=1)
         if public:

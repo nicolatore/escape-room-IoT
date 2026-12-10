@@ -355,3 +355,10 @@ def test_elapsed_after_win(env):
     env.start()
     solve_all(env)
     assert env.pub.last("game/state")["elapsed_s"] == 210
+
+
+def test_republish_retained_on_connect(env):
+    env.pub.msgs.clear()
+    env.twin.republish_retained()
+    retained = {t for t, _, r in env.pub.msgs if r}
+    assert {"game/state", "game/public", "node/N1/config", "node/N2/config"} <= retained
