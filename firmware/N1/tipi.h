@@ -4,11 +4,12 @@
 #pragma once
 #include <Arduino.h>
 
-// Un GY-521 (E3)
+// Un accelerometro di E3: GY-521 (MPU6050) o MPU9250/6500
 struct Mpu {
   const char *id; uint8_t addr; bool ok;
   String state;       // stato mandato all'edge: "up", "down" o "" se non ancora noto
   String candidate;   // stato letto, in attesa di essere stabile
   unsigned long candidateSince;
   unsigned long lastRetry;
+  uint8_t who;        // WHO_AM_I letto all'inizializzazione
 };

@@ -19,8 +19,9 @@
  *
  * -------- COLLEGAMENTI --------
  *  RC522    SDA->D8  SCK->D5  MOSI->D7  MISO->D6  RST->D0  3.3V->3V3  GND->GND
- *  GY-521 #1 (mpu_1, 0x68)  SDA->D2  SCL->D1  VCC->3V3  GND->GND  AD0 libero
- *  GY-521 #2 (mpu_2, 0x69)  SDA->D2  SCL->D1  VCC->3V3  GND->GND  AD0->3V3
+ *  E3, sensore 1 (mpu_1, 0x68)  SDA->D2  SCL->D1  VCC->3V3  GND->GND  AD0 libero
+ *  E3, sensore 2 (mpu_2, 0x69)  SDA->D2  SCL->D1  VCC->3V3  GND->GND  AD0->3V3
+ *     Vanno bene sia GY-521 (MPU6050) sia basette MPU9250/6500: su queste anche NCS->3V3
  *  Bottone A      D3 <-> GND           (non tenerlo premuto all'accensione)
  *  Servo          segnale->D4, +5V da alimentatore esterno, GND in comune
  *  Emergenza      RX (GPIO3) <-> pulsante <-> GND, stessa linea letta da N2 su A5
@@ -183,16 +184,54 @@ void pollRfid() {
   sendSensor("input", "rfid_1", uid, true);
 }
 
-// ======================= E3: due GY-521 =======================
-Mpu mpus[2] = {{"mpu_1", MPU1_ADDR, false, "", "", 0, 0}, {"mpu_2", MPU2_ADDR, false, "", "", 0, 0}};
+// ======================= E3: due accelerometri =======================
+// GY-521 (MPU6050) e MPU9250/6500 hanno gli stessi registri per l'accelerometro,
+// ma dopo l'accensione vanno inizializzati per intero: reset, sveglia, scala e filtro.
+Mpu mpus[2] = {{"mpu_1", MPU1_ADDR, false, "", "", 0, 0, 0}, {"mpu_2", MPU2_ADDR, false, "", "", 0, 0, 0}};
 unsigned long lastMpuPoll = 0;
 
+bool mpuWrite(uint8_t addr, uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(addr);
+  Wire.write(reg); Wire.write(val);
+  return Wire.endTransmission() == 0;
+}
+
+const char *mpuChip(uint8_t who) {
+  switch (who) {
+    case 0x68: return "MPU6050";
+    case 0x70: return "MPU6500";
+    case 0x71: return "MPU9250";
+    case 0x73: return "MPU9255";
+    default:   return "chip sconosciuto";
+  }
+}
+
 bool mpuInit(Mpu &m) {
+  m.ok = false;
+  Wire.beginTransmission(m.addr);              // c'è qualcuno a questo indirizzo?
+  if (Wire.endTransmission() != 0) {
+    Serial.printf("%s (0x%02X): NON trovato\n", m.id, m.addr);
+    return false;
+  }
+  mpuWrite(m.addr, 0x6B, 0x80);                // PWR_MGMT_1: reset del chip
+  delay(100);                                  // capita solo all'avvio o quando il sensore ricompare
+  mpuWrite(m.addr, 0x6B, 0x01);                // sveglia, clock dal giroscopio (vale per tutti i chip)
+  delay(10);
+  m.who = 0xFF;
   Wire.beginTransmission(m.addr);
-  Wire.write(0x6B); Wire.write(0x00);          // PWR_MGMT_1: esce dallo sleep
-  m.ok = (Wire.endTransmission() == 0);
-  Serial.printf("%s (0x%02X): %s\n", m.id, m.addr, m.ok ? "ok" : "NON trovato");
-  return m.ok;
+  Wire.write(0x75);                            // WHO_AM_I
+  if (Wire.endTransmission(false) == 0 && Wire.requestFrom((int)m.addr, 1) == 1) m.who = Wire.read();
+  if (m.who == 0x00 || m.who == 0xFF) {
+    Serial.printf("%s (0x%02X): risponde ma non si legge il WHO_AM_I\n", m.id, m.addr);
+    return false;
+  }
+  // Il WHO_AM_I non dice l'indirizzo: un MPU6050 a 0x69 risponde comunque 0x68.
+  mpuWrite(m.addr, 0x1C, 0x00);                // ACCEL_CONFIG: fondo scala ±2 g
+  mpuWrite(m.addr, 0x1A, 0x03);                // CONFIG: filtro ~44 Hz (sul 6050 vale anche per l'accelerometro)
+  if (m.who != 0x68) mpuWrite(m.addr, 0x1D, 0x03);  // ACCEL_CONFIG2, solo su 6500/9250
+  m.ok = true;
+  Serial.printf("%s (0x%02X): ok, %s (WHO_AM_I 0x%02X)\n", m.id, m.addr, mpuChip(m.who), m.who);
+  return true;
 }
 
 bool mpuReadZ(Mpu &m, float &azG) {
@@ -377,6 +416,7 @@ void setup() {
   rfid.PCD_Init();
   Serial.printf("RC522 versione 0x%02X\n", rfid.PCD_ReadRegister(MFRC522::VersionReg));
   Wire.begin(D2, D1);
+  Wire.setClock(100000);       // 100 kHz: più tollerante con i cavi lunghi verso gli oggetti
   for (Mpu &m : mpus) mpuInit(m);
 
   seq = RANDOM_REG32 & 0x3FFFFFFF;

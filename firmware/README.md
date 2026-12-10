@@ -2,7 +2,7 @@
 
 | Sketch | Scheda | Enigmi | Attuatori |
 | --- | --- | --- | --- |
-| `N1/N1.ino` | Lolin NodeMCU v3 (ESP8266) | E1 RFID, E3 due GY-521, E7 bottone A | servo della scatola |
+| `N1/N1.ino` | Lolin NodeMCU v3 (ESP8266) | E1 RFID, E3 due accelerometri (GY-521 e MPU9250/6500), E7 bottone A | servo della scatola |
 | `N2/N2.ino` | Arduino Uno R4 WiFi | E2 fiamma, E4 IR, E5 due Hall, E6 joystick, E7 bottone B | LED RGB, luce della stanza, buzzer |
 
 I nodi non conoscono le regole del gioco. Leggono i sensori, mandano all'edge **solo i cambi di stato** ed eseguono i comandi confermandoli con un ack. Le soluzioni stanno solo nel `room_config.json` dell'edge.
@@ -25,13 +25,15 @@ I nodi non conoscono le regole del gioco. Leggono i sensori, mandano all'edge **
 | Componente | Pin | Note |
 | --- | --- | --- |
 | RC522 | SDA→D8, SCK→D5, MOSI→D7, MISO→D6, RST→D0, 3.3V→3V3 | mai al 5 V |
-| GY-521 n. 1 (`mpu_1`) | SDA→D2, SCL→D1, VCC→3V3 | AD0 libero: indirizzo 0x68 |
-| GY-521 n. 2 (`mpu_2`) | SDA→D2, SCL→D1, VCC→3V3 | **AD0→3V3**: indirizzo 0x69 |
+| Sensore E3 n. 1 (`mpu_1`) | SDA→D2, SCL→D1, VCC→3V3 | AD0 libero: indirizzo 0x68 |
+| Sensore E3 n. 2 (`mpu_2`) | SDA→D2, SCL→D1, VCC→3V3 | **AD0→3V3**: indirizzo 0x69. Sulla basetta MPU9250/6500 anche **NCS→3V3** |
 | Bottone A (`btn_a`) | D3 ↔ GND | non tenerlo premuto all'accensione (D3 decide il boot) |
 | Servo (`servo_1`) | segnale→D4 | +5 V da alimentatore esterno, GND in comune con la NodeMCU |
 | Pulsante di emergenza | RX ↔ pulsante ↔ GND | vedi sotto |
 
-I GY-521 vanno fissati **piatti** sugli oggetti: "up" vuol dire chip verso l'alto (asse Z a +1 g), "down" capovolto. Gli angoli del servo (0° chiuso, 90° aperto) si cambiano in cima allo sketch.
+Lo sketch riconosce il chip dal registro WHO_AM_I e lo scrive nel monitor seriale (`mpu_2 (0x69): ok, MPU6500`), quindi su E3 si possono montare sia GY-521 sia basette MPU9250/6500. Se un sensore non viene trovato, caricate `test_mpu/test_mpu.ino`: controlla le linee del bus, fa la scansione, legge il WHO_AM_I e stampa l'orientamento di ogni sensore.
+
+I sensori vanno fissati **piatti** sugli oggetti: "up" vuol dire chip verso l'alto (asse Z a +1 g), "down" capovolto. Gli angoli del servo (0° chiuso, 90° aperto) si cambiano in cima allo sketch.
 
 ### N2 – Uno R4 WiFi
 
