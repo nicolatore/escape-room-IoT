@@ -170,6 +170,7 @@
 
     $("match").textContent = s.match_id ? `Partita ${s.match_id}${s.team ? " · " + s.team : ""}` : "Nessuna partita";
     $("status").textContent = STATUS[s.status] || s.status || "–";
+    $("access-code").textContent = running && s.access_code ? s.access_code : "–";
     $("status").className = `badge ${s.status || ""}`;
     $("btn-start").disabled = running || s.status === "unconfigured";
     $("team").disabled = running;

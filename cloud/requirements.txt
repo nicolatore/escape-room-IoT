@@ -1,0 +1,7 @@
+Flask==3.1.0
+pymongo==4.10.1
+PyYAML==6.0.2
+paho-mqtt>=2.0
+# solo per i test
+pytest>=8
+mongomock>=4.2

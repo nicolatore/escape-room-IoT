@@ -2,7 +2,7 @@
 
 In ingresso: node/+/event, node/+/status, spectator/intervention.
 In uscita: node/<id>/cmd, node/<id>/config, fx/cmd, game/state, game/public,
-game/alert, game/summary. Tutti i topic stanno sotto il prefisso del config.
+game/access, game/alert, game/summary. Tutti i topic stanno sotto il prefisso del config.
 """
 import json
 import logging

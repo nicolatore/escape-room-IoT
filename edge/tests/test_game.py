@@ -362,3 +362,22 @@ def test_republish_retained_on_connect(env):
     env.twin.republish_retained()
     retained = {t for t, _, r in env.pub.msgs if r}
     assert {"game/state", "game/public", "node/N1/config", "node/N2/config"} <= retained
+
+
+# --- cloud: codice degli spettatori -------------------------------------------
+
+def test_access_code_published_apart_from_public(env):
+    env.start()
+    acc = env.pub.last("game/access")
+    state = env.pub.last("game/state")
+    assert acc["match_id"] == state["match_id"] and len(acc["code"]) == 5
+    assert acc["max_interventions"] == 3 and state["access_code"] == acc["code"]
+    assert "code" not in env.pub.last("game/public") and "access_code" not in env.pub.last("game/public")
+    env.twin.dispatch("gm_reset")
+    assert env.pub.last("game/access")["code"] is None
+
+
+def test_intervention_text_uses_spectator_name(env):
+    env.start()
+    env.twin.dispatch("spectator_intervention", intervention_id="i-1", type="time", spectator="Giulia", delta_s=20)
+    assert env.pub.last("game/state")["last_event"]["text"] == "L'Osservatore Giulia ha rallentato il Protocollo Eclissi: +20 s"
