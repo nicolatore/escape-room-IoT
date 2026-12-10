@@ -4,11 +4,10 @@
 #pragma once
 #include <Arduino.h>
 
-// Un GY-521 (E3)
-struct Mpu {
-  const char *id; uint8_t addr; bool ok;
-  String state;       // stato mandato all'edge: "up", "down" o "" se non ancora noto
-  String candidate;   // stato letto, in attesa di essere stabile
-  unsigned long candidateSince;
-  unsigned long lastRetry;
+// Un tilt switch (E3 e coperchio della scatola)
+struct Tilt {
+  const char *id; uint8_t pin;
+  int state;          // stato stabile: LOW (dritto), HIGH (inclinato), -1 non ancora letto
+  int candidate;      // ultima lettura, in attesa di restare uguale
+  unsigned long since;
 };

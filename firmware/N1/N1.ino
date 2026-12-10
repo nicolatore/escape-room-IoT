@@ -1,26 +1,27 @@
 /*
  * Smart Escape Room - firmware del nodo N1 (Lolin NodeMCU v3, ESP8266)
  *
- * Enigmi: E1 (RFID + servo della scatola), E3 (due GY-521), E7 (bottone A).
- * In più: pulsante di emergenza (FR10), condiviso con N2.
+ * Enigmi: E1 (RFID + servo della scatola), E3 (tilt switch nell'oggetto), E7 (bottone A).
+ * In più: pulsante di emergenza (FR10), condiviso con N2, e tilt switch sul coperchio
+ * della scatola che segnala la forzatura (FR9).
  *
  * Il nodo non conosce le regole del gioco: legge i sensori, manda all'edge solo
  * i cambi di stato (collection != transmission) ed esegue i comandi, con ack.
  *
  * MQTT (prefisso escape/room1/)
- *   pubblica  node/N1/event   {"seq","type":"input"|"action"|"ack"|"emergency", ...}
+ *   pubblica  node/N1/event   {"seq","type":"input"|"action"|"ack"|"emergency"|"tamper", ...}
  *             node/N1/status  {"online":true|false,"battery":null}  retained, anche come LWT
  *   riceve    node/N1/cmd     {"cmd_id","action":"unlock"|"lock"|"reset","target"}
  *             node/N1/config  {"version","sensors":{sensor_id:{parametri}}}  retained
  *
  * Librerie (Library Manager): PubSubClient (Nick O'Leary), ArduinoJson 7.x (Benoit Blanchon),
- *                              MFRC522 (GithubCommunity). Servo e Wire sono nel core ESP8266.
+ *                              MFRC522 (GithubCommunity). Servo è nel core ESP8266.
  * Scheda: "NodeMCU 1.0 (ESP-12E Module)". Monitor seriale a 115200 baud.
  *
  * -------- COLLEGAMENTI --------
  *  RC522    SDA->D8  SCK->D5  MOSI->D7  MISO->D6  RST->D0  3.3V->3V3  GND->GND
- *  GY-521 #1 (mpu_1, 0x68)  SDA->D2  SCL->D1  VCC->3V3  GND->GND  AD0 libero
- *  GY-521 #2 (mpu_2, 0x69)  SDA->D2  SCL->D1  VCC->3V3  GND->GND  AD0->3V3
+ *  Tilt switch E3 (tilt_1)        D1 <-> GND  dentro l'oggetto, dritto quando l'oggetto è dritto
+ *  Tilt switch coperchio (box_lid) D2 <-> GND  sotto il coperchio, dritto a coperchio chiuso
  *  Bottone A      D3 <-> GND           (non tenerlo premuto all'accensione)
  *  Servo          segnale->D4, +5V da alimentatore esterno, GND in comune
  *  Emergenza      RX (GPIO3) <-> pulsante <-> GND, stessa linea letta da N2 su A5
@@ -31,7 +32,6 @@
 #include <ArduinoJson.h>
 #include <SPI.h>
 #include <MFRC522.h>
-#include <Wire.h>
 #include <Servo.h>
 #include "secrets.h"
 #include "tipi.h"     // strutture usate come parametri: l'IDE Arduino le vuole in un header
@@ -51,9 +51,8 @@ const String T_CONFIG = TOPIC_PREFIX "node/" NODE_ID "/config";
 #define PIN_BTN_A     D3
 #define PIN_SERVO     D4
 #define PIN_EMERGENCY 3     // RX: il seriale resta solo in trasmissione
-
-#define MPU1_ADDR 0x68
-#define MPU2_ADDR 0x69
+#define PIN_TILT_E3   D1
+#define PIN_TILT_LID  D2
 
 // ---------------- servo della scatola (E1) ----------------
 #define SERVO_LOCKED_DEG   0    // scatola chiusa
@@ -61,13 +60,12 @@ const String T_CONFIG = TOPIC_PREFIX "node/" NODE_ID "/config";
 
 // ---------------- parametri (sovrascritti da node/N1/config) ----------------
 uint16_t rfidDebounceMs = 300;  // un tag tolto e rimesso entro questo tempo non si rimanda
-float    mpuThresholdG  = 0.6;  // |az| oltre la soglia = oggetto dritto o capovolto
+uint16_t tiltDebounceMs = 300;  // E3: l'oggetto deve restare fermo prima di mandare l'orientamento
 uint16_t btnDebounceMs  = 30;
 
-const uint16_t MPU_STABLE_MS     = 300;  // l'orientamento deve restare fermo prima di mandarlo
+const uint16_t LID_STABLE_MS     = 200;  // il coperchio conta come aperto dopo 200 ms
 const uint8_t  RFID_MISSES       = 3;    // letture mancate di fila prima di dire "tag tolto"
 const uint16_t RFID_POLL_MS      = 100;
-const uint16_t MPU_POLL_MS       = 50;
 const uint16_t EMERGENCY_CONFIRM_MS = 20;
 const uint32_t QUEUE_MAX_AGE_MS  = 5000; // eventi più vecchi non si rimandano dopo una disconnessione
 
@@ -183,45 +181,43 @@ void pollRfid() {
   sendSensor("input", "rfid_1", uid, true);
 }
 
-// ======================= E3: due GY-521 =======================
-Mpu mpus[2] = {{"mpu_1", MPU1_ADDR, false, "", "", 0, 0}, {"mpu_2", MPU2_ADDR, false, "", "", 0, 0}};
-unsigned long lastMpuPoll = 0;
+// ======================= E3 e coperchio: due tilt switch =======================
+// Il tilt switch è un contatto a pallina: chiuso (LOW, col pull-up) quando sta dritto,
+// aperto (HIGH) quando si inclina o si capovolge. La pallina rimbalza, quindi lo stato
+// conta solo quando resta uguale per un po'.
+Tilt tiltE3  = {"tilt_1",  PIN_TILT_E3, -1, -1, 0};   // E3: dritto = "up", capovolto = "down"
+Tilt tiltLid = {"box_lid", PIN_TILT_LID, -1, -1, 0};  // coperchio: chiuso = LOW, aperto = HIGH
+bool lidAlarmSent = false;   // un solo allarme per ogni apertura
 
-bool mpuInit(Mpu &m) {
-  Wire.beginTransmission(m.addr);
-  Wire.write(0x6B); Wire.write(0x00);          // PWR_MGMT_1: esce dallo sleep
-  m.ok = (Wire.endTransmission() == 0);
-  Serial.printf("%s (0x%02X): %s\n", m.id, m.addr, m.ok ? "ok" : "NON trovato");
-  return m.ok;
-}
-
-bool mpuReadZ(Mpu &m, float &azG) {
-  Wire.beginTransmission(m.addr);
-  Wire.write(0x3F);                            // ACCEL_ZOUT_H
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((int)m.addr, 2) != 2) return false;
-  int16_t raw = (Wire.read() << 8) | Wire.read();
-  azG = raw / 16384.0;                         // fondo scala ±2 g
+// true quando lo stato stabile cambia
+bool updateTilt(Tilt &t, uint16_t stableMs) {
+  int r = digitalRead(t.pin);
+  unsigned long now = millis();
+  if (r != t.candidate) { t.candidate = r; t.since = now; return false; }
+  if (r == t.state || now - t.since < stableMs) return false;
+  t.state = r;
   return true;
 }
 
-void pollMpus() {
-  unsigned long now = millis();
-  if (now - lastMpuPoll < MPU_POLL_MS) return;
-  lastMpuPoll = now;
-  for (Mpu &m : mpus) {
-    float az;
-    if (!m.ok || !mpuReadZ(m, az)) {
-      if (m.ok) { Serial.printf("%s non risponde\n", m.id); m.ok = false; }
-      if (now - m.lastRetry > 5000) { m.lastRetry = now; mpuInit(m); }
-      continue;
-    }
-    String s = az > mpuThresholdG ? "up" : (az < -mpuThresholdG ? "down" : "");
-    if (s.length() == 0) { m.candidate = ""; continue; }   // di taglio: si tiene l'ultimo stato
-    if (s != m.candidate) { m.candidate = s; m.candidateSince = now; continue; }
-    if (s != m.state && now - m.candidateSince >= MPU_STABLE_MS) {
-      m.state = s;
-      sendSensor("action", m.id, s, true);
+const char *e3Value() { return tiltE3.state == LOW ? "up" : "down"; }
+
+void pollTilts() {
+  if (updateTilt(tiltE3, tiltDebounceMs)) sendSensor("action", tiltE3.id, String(e3Value()), true);
+
+  int lidBefore = tiltLid.state;
+  if (updateTilt(tiltLid, LID_STABLE_MS)) {
+    bool open = tiltLid.state == HIGH;
+    Serial.print(F("Coperchio ")); Serial.println(open ? F("aperto") : F("chiuso"));
+    if (lidBefore < 0) { lidAlarmSent = open; return; }  // prima lettura all'accensione: niente allarme
+    if (!open) { lidAlarmSent = false; return; }
+    // Forzatura: coperchio aperto mentre il servo tiene la scatola chiusa, cioè prima di E1.
+    // Dopo E1 (servo aperto) o in emergenza la scatola si deve aprire: nessun allarme.
+    if (servoState == "lock" && !emergency && !lidAlarmSent) {
+      lidAlarmSent = true;
+      Serial.println(F("!!! FORZATURA: coperchio aperto con la scatola chiusa"));
+      JsonDocument doc;
+      doc["type"] = "tamper"; doc["sensor"] = tiltLid.id;
+      sendEvent(doc, true);
     }
   }
 }
@@ -284,8 +280,7 @@ void pollEmergency() {
 // ======================= stati da rimandare =======================
 // Dopo un "reset" o una riconnessione l'edge ha azzerato gli stati: glieli rimandiamo.
 void sendCurrentStates() {
-  for (Mpu &m : mpus)
-    if (m.state.length()) sendSensor("action", m.id, m.state, true);
+  if (tiltE3.state >= 0) sendSensor("action", tiltE3.id, String(e3Value()), true);
 }
 
 // ======================= comandi e config =======================
@@ -327,10 +322,10 @@ void handleCommand(JsonDocument &cmd) {
 void handleConfig(JsonDocument &cfg) {
   JsonObject s = cfg["sensors"];
   rfidDebounceMs = s["rfid_1"]["debounce_ms"] | rfidDebounceMs;
-  mpuThresholdG  = s["mpu_1"]["threshold_g"] | mpuThresholdG;
+  tiltDebounceMs = s["tilt_1"]["debounce_ms"] | tiltDebounceMs;
   btnDebounceMs  = s["btn_a"]["debounce_ms"] | btnDebounceMs;
-  Serial.printf("Config v%d: rfid %u ms, mpu %.2f g, bottone %u ms\n",
-                (int)(cfg["version"] | 0), rfidDebounceMs, mpuThresholdG, btnDebounceMs);
+  Serial.printf("Config v%d: rfid %u ms, tilt %u ms, bottone %u ms\n",
+                (int)(cfg["version"] | 0), rfidDebounceMs, tiltDebounceMs, btnDebounceMs);
 }
 
 void onMessage(char *topic, byte *payload, unsigned int len) {
@@ -376,8 +371,8 @@ void setup() {
   SPI.begin();
   rfid.PCD_Init();
   Serial.printf("RC522 versione 0x%02X\n", rfid.PCD_ReadRegister(MFRC522::VersionReg));
-  Wire.begin(D2, D1);
-  for (Mpu &m : mpus) mpuInit(m);
+  pinMode(PIN_TILT_E3, INPUT_PULLUP);
+  pinMode(PIN_TILT_LID, INPUT_PULLUP);
 
   seq = RANDOM_REG32 & 0x3FFFFFFF;
 
@@ -397,6 +392,6 @@ void loop() {
   pollEmergency();             // per primo: non dipende dalla rete
   maintainNetwork();
   pollRfid();
-  pollMpus();
+  pollTilts();
   pollButton();
 }

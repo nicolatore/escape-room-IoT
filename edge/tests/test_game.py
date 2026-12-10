@@ -84,7 +84,7 @@ def solve_all(e, upto=7):
     steps = {
         1: lambda: [e.ev("N1", "input", "rfid_1", u) for u in ("2ACCD380", "B9A16CE5")],
         2: lambda: e.ev("N2", "action", "flame_1", 1),
-        3: lambda: (e.ev("N1", "action", "mpu_1", "down"), e.ev("N1", "action", "mpu_2", "up")),
+        3: lambda: e.ev("N1", "action", "tilt_1", "down"),
         4: lambda: [e.ev("N2", "input", "ir_1", k) for k in ("4", "7", "1", "2", "OK")],
         5: lambda: (e.ev("N2", "action", "hall_1", 1), e.ev("N2", "action", "hall_2", 1)),
         6: lambda: [e.ev("N2", "action", "joystick", m) for m in ("up", "up", "right", "right", "down", "right")],
@@ -303,7 +303,7 @@ def test_node_offline_and_back(env):
     resent = env.pub.all("node/N1/cmd")[n:]
     assert any(c["action"] == "unlock" and c["target"] == "servo_1" for c in resent)
     # dopo il riavvio il seq riparte da 1 e non viene scambiato per un duplicato
-    assert route(env.twin, env.ctrl, "node/N1/event", {"seq": 1, "type": "action", "sensor": "mpu_1", "value": "down"}) == "forwarded"
+    assert route(env.twin, env.ctrl, "node/N1/event", {"seq": 1, "type": "action", "sensor": "tilt_1", "value": "down"}) == "forwarded"
 
 
 def test_battery_alert_once(env):
@@ -314,7 +314,7 @@ def test_battery_alert_once(env):
 
 
 def test_tamper_alert(env):
-    env.ev("N1", "tamper", sensor="vibration")
+    env.ev("N1", "tamper", sensor="box_lid")
     assert env.pub.last("game/alert")["type"] == "tamper"
 
 

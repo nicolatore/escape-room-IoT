@@ -9,12 +9,12 @@ Comandi interattivi (uno per riga):
   online N1 | offline N1
   tag 2ACCD380              E1, lettore RFID su N1
   flame 1                   E2, sensore di fiamma su N2
-  mpu 1 down | mpu 2 up     E3, orientamento degli MPU su N1
+  tilt down | tilt up       E3, tilt switch nell'oggetto su N1
   key 4 | key OK            E4, telecomando IR su N2
   hall 1 1 | hall 2 1       E5, sensori hall su N2
   move up                   E6, joystick su N2
   both                      E7, i due bottoni a 50 ms di distanza
-  tamper N1                 vibrazione su un oggetto
+  tamper N1                 coperchio della scatola aperto a forza
   emergency                 pulsante di emergenza
   ack N1 c-0001             conferma a mano un comando
   noack | autoack           smette di confermare i comandi (per provare F11) o riprende
@@ -75,8 +75,8 @@ class Sim:
             if c == "flame":
                 value = int(value)
             self.send(node, kind, sensor, value)
-        elif c == "mpu":
-            self.send("N1", "action", f"mpu_{w[1]}", w[2])
+        elif c == "tilt":
+            self.send("N1", "action", "tilt_1", w[1])
         elif c == "hall":
             self.send("N2", "action", f"hall_{w[1]}", int(w[2]))
         elif c == "both":
@@ -84,7 +84,7 @@ class Sim:
             time.sleep(0.05)
             self.send("N2", "action", "btn_b", 1)
         elif c == "tamper":
-            self.send(w[1], "tamper", sensor="vibration")
+            self.send(w[1], "tamper", sensor="box_lid")
         elif c == "emergency":
             self.send("N1", "emergency")
             self.send("N2", "emergency")
@@ -97,7 +97,7 @@ class Sim:
 
 
 DEMO = ["online N1", "online N2", "tag 2ACCD380", "tag B9A16CE5",
-        "flame 1", "mpu 1 down", "mpu 2 up", "key 4", "key 7", "key 1", "key 2", "key OK",
+        "flame 1", "tilt down", "key 4", "key 7", "key 1", "key 2", "key OK",
         "hall 1 1", "hall 2 1", "move up", "move up", "move right", "move right", "move down",
         "move right", "both"]
 

@@ -18,8 +18,7 @@
       "battery_threshold": 20,
       "sensors": [
         {"sensor_id": "rfid_1", "pin": "D5-D8, D0", "puzzle_id": "E1", "kind": "rfid"},
-        {"sensor_id": "mpu_1", "pin": "I2C 0x68", "puzzle_id": "E3", "kind": "orientation"},
-        {"sensor_id": "mpu_2", "pin": "I2C 0x69", "puzzle_id": "E3", "kind": "orientation"},
+        {"sensor_id": "tilt_1", "pin": "D1", "puzzle_id": "E3", "kind": "orientation"},
         {"sensor_id": "btn_a", "pin": "D3", "puzzle_id": "E7", "kind": "button"}
       ],
       "actuators": [
@@ -27,8 +26,7 @@
       ],
       "sensor_params": {
         "rfid_1": {"debounce_ms": 300},
-        "mpu_1": {"threshold_g": 0.6},
-        "mpu_2": {"threshold_g": 0.6},
+        "tilt_1": {"debounce_ms": 300},
         "btn_a": {"debounce_ms": 30}
       }
     },
@@ -80,17 +78,16 @@
       "hints": ["Il cuore di NOVA è dove brilla la luce blu.", "Accendete l'accendino vicino al sensore per qualche secondo, poi allontanatelo."]
     },
     {
-      "id": "E3", "order": 3, "name": "E3 · Oggetti capovolti", "kind": "states",
-      "description": "Capovolgere gli oggetti nel modo corretto",
+      "id": "E3", "order": 3, "name": "E3 · Oggetto capovolto", "kind": "states",
+      "description": "Capovolgere l'oggetto giusto",
       "sensors": [
-        {"sensor_id": "mpu_1", "node_id": "N1", "required_state": "down"},
-        {"sensor_id": "mpu_2", "node_id": "N1", "required_state": "up"}
+        {"sensor_id": "tilt_1", "node_id": "N1", "required_state": "down"}
       ],
       "solution": {},
       "actuators": [],
       "reveal": "Sistema 3, Orologio: sincronizzato. Nella memoria trovo un numero: 4712.",
       "riddle": "Il mio tempo scorre al contrario. Rimettete le cose come le vedrei io.",
-      "hints": ["I due oggetti sul tavolo non sono decorazioni.", "Capovolgete i due oggetti nel verso giusto e lasciateli fermi qualche secondo."]
+      "hints": ["Sul tavolo c'è un oggetto che misura il tempo.", "Capovolgetelo e lasciatelo fermo qualche secondo."]
     },
     {
       "id": "E4", "order": 4, "name": "E4 · Il telecomando", "kind": "code",
