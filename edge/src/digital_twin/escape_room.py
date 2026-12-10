@@ -210,16 +210,22 @@ class EscapeRoomTwin(DigitalTwin):
             "remaining_s": self.remaining_s(), "hints": list(d.get("hints", [])),
             "revealed": list(d.get("revealed", [])), "last_event": d.get("last_event", {}),
             "title": None, "riddle": None, "puzzle_status": None,
+            "duration_s": int(self.room["profile"]["duration_s"]),
+            "puzzles_total": len(self.puzzles),
         }
+        if d.get("started_at") and d.get("ended_at"):
+            state["elapsed_s"] = int(round(d["ended_at"] - d["started_at"]))
         if p and d.get("status") == "running":
             pd = p["data"]
-            state.update({"title": p["profile"]["name"], "riddle": p["profile"]["riddle"],
+            state.update({"puzzle_id": p["_id"], "title": p["profile"]["name"], "riddle": p["profile"]["riddle"],
                           "puzzle_status": pd.get("status")})
             if p["profile"]["kind"] == "code":
                 state["input"] = "".join(pd.get("buffer", []))
                 state["code_length"] = len(p["profile"]["solution"].get("code", ""))
             if p["profile"]["kind"] == "path":
                 state["maze_pos"] = pd.get("position", 0)
+                # il display disegna il labirinto: il percorso resta comunque nella LAN
+                state["maze"] = list(p["profile"]["solution"].get("path", []))
         return state
 
     def game_public(self) -> Dict:

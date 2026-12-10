@@ -87,5 +87,7 @@ def state():
                        "last_seen": n["data"].get("last_seen"), "pending_cmds": len(n["data"].get("pending_cmds", []))}
                       for n in tw.nodes.values()],
             "alerts": tw.alerts[-20:],
+            "interventions": list(tw.room["data"].get("interventions", []))[-20:] if tw.room else [],
             "config_version": tw.room["metadata"].get("config_version") if tw.room else None,
+            "server_time": tw.clock.now(),  # la dashboard calcola i "secondi fa" con l'orologio dell'edge
         })

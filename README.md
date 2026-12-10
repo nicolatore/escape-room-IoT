@@ -7,9 +7,9 @@ Un'escape room in cui gli oggetti della stanza sono "intelligenti": due nodi (N1
 | Cartella | Contenuto | Stato |
 | --- | --- | --- |
 | `edge/` | Digital Twin, servizi, API del game master, broker MQTT, simulatore dei nodi | Fatto, con test |
-| `firmware/` | Sketch di N1 e N2 (vedi [firmware/README.md](firmware/README.md)) | Scritto, da provare sulle schede |
-| `ui/` | Display giocatori, dashboard GM, web app spettatori | Da fare |
-| `cloud/` | Backend spettatori e statistiche | Da fare |
+| `firmware/` | Sketch di N1 e N2 (vedi [firmware/README.md](firmware/README.md)) | Provato sulle schede |
+| `ui/` | Display giocatori e dashboard GM, servite dall'edge (vedi [ui/README.md](ui/README.md)) | Fatto, provato con il simulatore |
+| `cloud/` | Web app e backend degli spettatori, statistiche | Da fare |
 
 ## Edge in breve
 
@@ -41,6 +41,7 @@ edge/
 │       ├── api.py                 API del lab (/api/dt, /api/dr)
 │       ├── game_api.py            API del game master (/api/game/...)
 │       ├── mqtt_gateway.py        collegamento al broker
+│       ├── ui_routes.py           serve le pagine di ui/ (/player, /gm)
 │       └── runtime.py             montaggio del DT e timer
 ├── mosquitto/mosquitto.conf       broker locale, WebSocket, bridge (commentato)
 ├── tools/simulate_node.py         simula N1 e N2 via MQTT
@@ -57,6 +58,8 @@ pip install -r requirements.txt
 mosquitto -c mosquitto/mosquitto.conf -v      # terminale 1
 python app.py                                 # terminale 2
 ```
+
+Poi aprite `http://localhost:5000/player/` (display giocatori) e `http://localhost:5000/gm/` (dashboard del game master, con il token).
 
 Prima della demo cambiate il token in `config/edge.yaml`.
 
