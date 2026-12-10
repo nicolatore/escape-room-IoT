@@ -100,4 +100,4 @@ Tutte con header `Authorization: Bearer <token>`.
 
 - Ogni messaggio su `node/<id>/event` porta un `seq` che cresce di 1; dopo un riavvio riparte da 1 (l'edge lo sa dallo `status` online).
 - Ogni comando su `node/<id>/cmd` va confermato con un evento `ack` con lo stesso `cmd_id`, ed eseguito una volta sola anche se arriva due volte.
-- Dopo un `reset` (e all'avvio) i sensori a stato (fiamma, MPU, hall) ripubblicano il loro stato attuale.
+- Dopo un `reset` (e all'avvio) i sensori a stato (fiamma, tilt switch di E3, hall) ripubblicano il loro stato attuale.
