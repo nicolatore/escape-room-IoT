@@ -202,6 +202,7 @@ const char *mpuChip(uint8_t who) {
     case 0x70: return "MPU6500";
     case 0x71: return "MPU9250";
     case 0x73: return "MPU9255";
+    case 0x72: return "clone compatibile MPU6500";
     default:   return "chip sconosciuto";
   }
 }
