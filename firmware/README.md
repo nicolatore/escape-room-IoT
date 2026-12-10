@@ -107,7 +107,7 @@ Altre scelte:
    mosquitto_sub -h localhost -t "escape/room1/#" -v
    ```
 3. Accendete un nodo: devono comparire `node/N1/status {"online":true,…}` e poi, muovendo i sensori, gli eventi.
-4. **UID dei tag**: appoggiate i tre tag e copiate gli UID che compaiono (anche nel monitor seriale) in `edge/config/room_config.json`, al posto di `UID_TAG_1`, `UID_TAG_2`, `UID_TAG_3`.
+4. **UID dei tag**: E1 usa due tag, già scritti in `edge/config/room_config.json` (`solution.sequence`: prima `2ACCD380`, il blu, poi `B9A16CE5`, il rosso). Se cambiate tag, appoggiateli e copiate lì gli UID che compaiono nel monitor seriale, **senza i due punti** e in maiuscolo.
 5. **Regolazioni**, in cima a `N2.ino`: se il joystick ha le direzioni scambiate (`JOY_INVERT_X`, `JOY_INVERT_Y`), se la calamita abbassa il valore invece di alzarlo (`HALL_INVERT`), se il LED RGB è ad anodo comune (`LED_COMMON_ANODE`). Le soglie invece si cambiano in `sensor_params` del config, senza ricaricare lo sketch.
 6. **Partita di prova**: avviate una partita dall'API del game master e giocatela con i sensori veri.
 
