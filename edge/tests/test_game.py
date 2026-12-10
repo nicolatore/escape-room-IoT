@@ -381,3 +381,12 @@ def test_intervention_text_uses_spectator_name(env):
     env.start()
     env.twin.dispatch("spectator_intervention", intervention_id="i-1", type="time", spectator="Giulia", delta_s=20)
     assert env.pub.last("game/state")["last_event"]["text"] == "L'Osservatore Giulia ha rallentato il Protocollo Eclissi: +20 s"
+
+
+def test_cmd_id_has_session_prefix(env):
+    # i nodi scartano i cmd_id già visti: dopo un riavvio dell'edge gli id non devono
+    # ripartire uguali, quindi portano un prefisso casuale scelto all'avvio
+    import re
+    env.start()
+    cmds = env.pub.all("node/N1/cmd")
+    assert cmds and all(re.fullmatch(r"c-[0-9a-f]{4}-\d{4}", c["cmd_id"]) for c in cmds)

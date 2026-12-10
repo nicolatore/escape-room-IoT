@@ -1,5 +1,6 @@
 """Servizio Monitoraggio nodi: stato e batteria (F16, FR7) e comandi con conferma (F11)."""
 import itertools
+import secrets
 
 from src.services.event_service import EventService
 
@@ -8,6 +9,11 @@ class NodeMonitoring(EventService):
     def __init__(self):
         super().__init__()
         self._ids = itertools.count(1)
+        # Prefisso casuale a ogni avvio dell'edge. I nodi scartano i cmd_id già visti
+        # (ritrasmissioni): senza prefisso, dopo un riavvio dell'edge "c-0003" poteva
+        # coincidere con un comando della sessione prima e il nodo rispondeva solo con l'ack,
+        # senza eseguire (es. il servo di E1 non si apriva).
+        self._session = secrets.token_hex(2)
 
     # --- comandi con ack (F11) --------------------------------------------
 
@@ -15,7 +21,7 @@ class NodeMonitoring(EventService):
         node = tw.nodes.get(node_id)
         if node is None:
             return None
-        cmd = {"cmd_id": f"c-{next(self._ids):04d}", "action": action, "target": target, **extra}
+        cmd = {"cmd_id": f"c-{self._session}-{next(self._ids):04d}", "action": action, "target": target, **extra}
         tw.publish(f"node/{node_id}/cmd", cmd, qos=1)
         node["data"].setdefault("pending_cmds", []).append(
             {**cmd, "sent_at": tw.clock.now(), "attempts": 1})

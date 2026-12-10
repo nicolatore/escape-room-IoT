@@ -74,7 +74,7 @@ Tutti i topic hanno il prefisso `escape/room1/`.
 
 | Topic | Verso | Payload |
 | --- | --- | --- |
-| `node/N1/event`, `node/N2/event` | nodo → edge | `{"seq":…, "type":"input"\|"action", "sensor":"rfid_1", "value":"04A1B2C3"}`<br>`{"seq":…, "type":"ack", "cmd_id":"c-0007"}`<br>`{"seq":…, "type":"emergency"}`<br>`{"seq":…, "type":"tamper", "sensor":"box_lid"}` (solo N1) |
+| `node/N1/event`, `node/N2/event` | nodo → edge | `{"seq":…, "type":"input"\|"action", "sensor":"rfid_1", "value":"04A1B2C3"}`<br>`{"seq":…, "type":"ack", "cmd_id":"c-3f9a-0007"}`<br>`{"seq":…, "type":"emergency"}`<br>`{"seq":…, "type":"tamper", "sensor":"box_lid"}` (solo N1) |
 | `node/<id>/status` | nodo → edge (retained, anche come *last will*) | `{"online":true\|false, "battery":null}` |
 | `node/<id>/cmd` | edge → nodo | N1: `{"cmd_id","action":"unlock"\|"lock","target":"servo_1"}`<br>N2: `{"cmd_id","action":"set","target":"led_rgb","value":"red"\|"blue"\|"off"}`<br>tutti e due: `{"cmd_id","action":"reset"}` |
 | `node/<id>/config` | edge → nodo (retained) | soglie e debounce dei sensori, presi da `sensor_params` del config |
@@ -94,7 +94,7 @@ Valori mandati per sensore:
 Altre scelte:
 
 - **`seq` parte da un numero casuale** a ogni accensione: l'edge scarta i `seq` già visti, e ripartire da 1 dopo un riavvio farebbe scartare eventi buoni.
-- **Comandi ripetuti**: se l'edge ritrasmette un `cmd_id` già eseguito, il nodo rimanda solo l'ack.
+- **Comandi ripetuti**: se l'edge ritrasmette un `cmd_id` già eseguito, il nodo rimanda solo l'ack. Per questo il `cmd_id` contiene un prefisso casuale scelto a ogni avvio dell'edge (`c-3f9a-0007`): dopo un riavvio i numeri ripartono, ma gli id non coincidono con quelli che i nodi ricordano.
 - **Dopo un `reset` o una riconnessione** i nodi rimandano lo stato attuale del tilt switch di E3, della fiamma e degli Hall, perché l'edge lo azzera a inizio partita.
 - **PubSubClient pubblica solo con QoS 0.** Per non perdere eventi quando la rete cade, i nodi li tengono in una piccola coda e li mandano alla riconnessione, scartando quelli più vecchi di 5 s. I bottoni di E7 non vanno in coda: arrivando insieme in ritardo sembrerebbero simultanei. Per i comandi l'affidabilità la dà già l'ack con ritrasmissione dell'edge.
 - **Risparmio energetico**: niente deep sleep. N1 usa il *modem sleep* dell'ESP8266, che tiene il WiFi agganciato.
