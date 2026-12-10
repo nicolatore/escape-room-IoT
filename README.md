@@ -73,7 +73,7 @@ python tools/simulate_node.py --demo          # gioca tutti e 7 gli enigmi
 curl localhost:5000/api/game/state -H "Authorization: Bearer $TOKEN"
 ```
 
-Senza `--demo` il simulatore è interattivo (`tag UID_TAG_1`, `key 4`, `move up`, `both`, `emergency`, …: l'elenco è in testa al file).
+Senza `--demo` il simulatore è interattivo (`tag 2ACCD380`, `key 4`, `move up`, `both`, `emergency`, …: l'elenco è in testa al file).
 
 ### Test
 

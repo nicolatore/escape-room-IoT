@@ -63,11 +63,11 @@
       "id": "E1", "order": 1, "name": "E1 · Tag colorati", "kind": "sequence",
       "description": "Posizionare gli oggetti colorati nel punto giusto, nell'ordine corretto",
       "sensors": [{"sensor_id": "rfid_1", "node_id": "N1"}],
-      "solution": {"sequence": ["UID_TAG_1", "UID_TAG_2", "UID_TAG_3"]},
+      "solution": {"sequence": ["2ACCD380", "B9A16CE5"]},
       "actuators": [{"actuator_id": "servo_1", "node_id": "N1", "on_solve": "unlock"}],
       "reveal": "Sistema 1, Memoria: riattivato. Ricordo... il professore teneva qualcosa in quella scatola. Ora è aperta.",
-      "riddle": "Ogni mio giorno cominciava nel buio, bruciava a mezzogiorno e finiva in fiamme. Raccontatemi la giornata sul mio vecchio leggio, un momento alla volta.",
-      "hints": ["Tre oggetti, tre momenti della giornata. Conta l'ordine in cui li appoggiate.", "Notte, mezzogiorno, tramonto: blu, giallo, rosso."]
+      "riddle": "Ogni mio giorno cominciava nel buio e finiva in fiamme. Raccontatemi la giornata sul mio vecchio leggio, un momento alla volta.",
+      "hints": ["Due oggetti, due momenti della giornata. Conta l'ordine in cui li appoggiate.", "Prima la notte, poi il tramonto: prima il blu, poi il rosso."]
     },
     {
       "id": "E2", "order": 2, "name": "E2 · La fiamma", "kind": "states",
