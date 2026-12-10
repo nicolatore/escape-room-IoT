@@ -13,6 +13,7 @@ from config.config_loader import ConfigLoader
 from src.application.api import register_api_blueprints
 from src.application.game_api import game_api
 from src.application.mqtt_gateway import MqttGateway
+from src.application.ui_routes import ui
 from src.application.runtime import Ticker, build_twin, register_dt_document
 from src.digital_twin.dt_factory import DTFactory
 from src.services.database_service import DatabaseService
@@ -30,6 +31,7 @@ class FlaskServer:
         self._init_components()
         register_api_blueprints(self.app)   # API del lab: /api/dt, /api/dr
         self.app.register_blueprint(game_api)  # API del game master: /api/game
+        self.app.register_blueprint(ui)        # interfacce: /player e /gm
 
     def _init_components(self):
         schema_registry = SchemaRegistry()

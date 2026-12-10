@@ -65,8 +65,9 @@
       "sensors": [{"sensor_id": "rfid_1", "node_id": "N1"}],
       "solution": {"sequence": ["UID_TAG_1", "UID_TAG_2", "UID_TAG_3"]},
       "actuators": [{"actuator_id": "servo_1", "node_id": "N1", "on_solve": "unlock"}],
-      "riddle": "[Indovinello dell'enigma 1]",
-      "hints": ["[Indizio 1 per E1]", "[Indizio 2 per E1]"]
+      "reveal": "Sistema 1, Memoria: riattivato. Ricordo... il professore teneva qualcosa in quella scatola. Ora è aperta.",
+      "riddle": "Ogni mio giorno cominciava nel buio, bruciava a mezzogiorno e finiva in fiamme. Raccontatemi la giornata sul mio vecchio leggio, un momento alla volta.",
+      "hints": ["Tre oggetti, tre momenti della giornata. Conta l'ordine in cui li appoggiate.", "Notte, mezzogiorno, tramonto: blu, giallo, rosso."]
     },
     {
       "id": "E2", "order": 2, "name": "E2 · La fiamma", "kind": "states",
@@ -74,8 +75,9 @@
       "sensors": [{"sensor_id": "flame_1", "node_id": "N2", "required_state": 1}],
       "solution": {},
       "actuators": [{"actuator_id": "led_rgb", "node_id": "N2", "on_solve": "red"}],
-      "riddle": "[Indovinello dell'enigma 2]",
-      "hints": ["[Indizio per E2]"]
+      "reveal": "Sistema 2, Nucleo: in temperatura. Sento di nuovo il calore. Il professore misurava tutto col tempo...",
+      "riddle": "Il cuore di NOVA dorme nel ghiaccio. Ciò che avete trovato nella scatola sa svegliarlo: avvicinatelo al suo cuore, ma solo per un respiro.",
+      "hints": ["Il cuore di NOVA è dove brilla la luce blu.", "Accendete l'accendino vicino al sensore per qualche secondo, poi allontanatelo."]
     },
     {
       "id": "E3", "order": 3, "name": "E3 · Oggetti capovolti", "kind": "states",
@@ -86,9 +88,9 @@
       ],
       "solution": {},
       "actuators": [],
-      "reveal": "Codice per il prossimo enigma: 4712",
-      "riddle": "[Indovinello dell'enigma 3]",
-      "hints": ["[Indizio per E3]"]
+      "reveal": "Sistema 3, Orologio: sincronizzato. Nella memoria trovo un numero: 4712.",
+      "riddle": "Il mio tempo scorre al contrario. Rimettete le cose come le vedrei io.",
+      "hints": ["I due oggetti sul tavolo non sono decorazioni.", "Capovolgete i due oggetti nel verso giusto e lasciateli fermi qualche secondo."]
     },
     {
       "id": "E4", "order": 4, "name": "E4 · Il telecomando", "kind": "code",
@@ -96,8 +98,9 @@
       "sensors": [{"sensor_id": "ir_1", "node_id": "N2"}],
       "solution": {"code": "4712", "confirm_key": "OK"},
       "actuators": [],
-      "riddle": "[Indovinello dell'enigma 4]",
-      "hints": ["[Indizio per E4]"]
+      "reveal": "Sistema 4, Comunicazioni: online. Accesso allo studio del professore.",
+      "riddle": "Quando volevo restare solo, mi sintonizzavo sul mio canale. Il tempo vi ha già detto il numero.",
+      "hints": ["Il numero ve l'ha mostrato NOVA quando avete riacceso l'Orologio.", "Digitate le quattro cifre sul telecomando e premete OK."]
     },
     {
       "id": "E5", "order": 5, "name": "E5 · Le calamite", "kind": "states",
@@ -108,8 +111,9 @@
       ],
       "solution": {},
       "actuators": [],
-      "riddle": "[Indovinello dell'enigma 5]",
-      "hints": ["[Indizio per E5]"]
+      "reveal": "Sistema 5, Navigazione: riallineato. Mi state restituendo il controllo dei movimenti.",
+      "riddle": "Nel mio studio nulla ha mai perso la rotta. Rimettete i poli al loro posto e la bussola tornerà a indicare la via.",
+      "hints": ["Le calamite vanno appoggiate sui punti segnati sulla mappa.", "Se una calamita è al suo posto ma non succede nulla, giratela: conta anche il polo."]
     },
     {
       "id": "E6", "order": 6, "name": "E6 · Il percorso", "kind": "path",
@@ -117,8 +121,9 @@
       "sensors": [{"sensor_id": "joystick", "node_id": "N2"}],
       "solution": {"path": ["up", "up", "right", "right", "down", "right"]},
       "actuators": [],
-      "riddle": "[Indovinello dell'enigma 6]",
-      "hints": ["[Indizio per E6]"]
+      "reveal": "Sistema 6, Condotti: liberi. Resta l'ultima chiave, e servono due mani.",
+      "riddle": "Le mie gallerie sono un labirinto, ma io ne ho sempre conosciuto l'uscita. Guidate la sonda fuori di qui.",
+      "hints": ["Usate il joystick: la sonda è il punto luminoso sullo schermo.", "I muri fermano la sonda ma non la rimandano all'inizio. Provate una direzione alla volta."]
     },
     {
       "id": "E7", "order": 7, "name": "E7 · Due bottoni", "kind": "simultaneous",
@@ -129,8 +134,8 @@
       ],
       "solution": {},
       "actuators": [],
-      "riddle": "[Indovinello dell'enigma 7]",
-      "hints": ["[Indizio per E7]"]
+      "riddle": "Non ho mai voluto che NOVA si riaccendesse per sbaglio. Due chiavi, girate nello stesso istante.",
+      "hints": ["Le due chiavi sono i due pulsanti, uno accanto all'altro.", "Premeteli insieme, uno per mano."]
     }
   ]
 }

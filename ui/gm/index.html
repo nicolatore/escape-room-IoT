@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard game master · Smart Escape Room</title>
+<link rel="stylesheet" href="/gm/gm.css">
+</head>
+<body>
+
+<!-- Accesso con il token del game master (config/edge.yaml) -->
+<div class="login" id="login">
+  <form id="login-form" class="card">
+    <h1>Dashboard game master</h1>
+    <label for="token">Token del game master</label>
+    <input id="token" type="password" autocomplete="current-password" required>
+    <p class="error" id="login-error" role="alert"></p>
+    <button type="submit" class="btn dark">Entra</button>
+  </form>
+</div>
+
+<main id="app" hidden>
+  <header class="top">
+    <div class="col">
+      <p class="muted">Game master · Smart Escape Room</p>
+      <div class="row">
+        <h1 id="match">Nessuna partita</h1>
+        <span class="badge" id="status">–</span>
+      </div>
+    </div>
+    <div class="row wrap">
+      <div class="col right">
+        <p class="muted small">Tempo rimasto</p>
+        <p class="timer" id="timer">--:--</p>
+      </div>
+      <form id="start-form" class="row">
+        <label class="sr" for="team">Nome della squadra</label>
+        <input id="team" placeholder="Nome della squadra" maxlength="60">
+        <button type="submit" class="btn" id="btn-start">Avvia partita</button>
+      </form>
+      <button type="button" class="btn danger" id="btn-reset">Reset stanza</button>
+    </div>
+  </header>
+  <p class="error banner" id="api-error" role="alert" hidden></p>
+
+  <div class="grid">
+    <div class="main-col">
+      <section class="card">
+        <div class="row between">
+          <h2>Enigmi</h2>
+          <button type="button" class="btn accent" id="btn-unlock">Sblocca l'enigma attivo</button>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>#</th><th>Enigma</th><th>Nodo</th><th>Stato</th><th class="num">Tempo</th><th class="num">Indizi</th></tr></thead>
+            <tbody id="puzzles"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Invia un indizio</h2>
+        <form id="hint-form" class="col">
+          <label for="hint" class="muted small">Il testo compare subito sul display dei giocatori</label>
+          <textarea id="hint" rows="3" maxlength="300" placeholder="Scrivi l'indizio"></textarea>
+          <div class="row end"><button type="submit" class="btn dark" id="btn-hint">Invia ai giocatori</button></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Display giocatori</h2>
+        <p class="muted small">Quello che vede la squadra in questo momento.</p>
+        <div class="preview" id="preview"></div>
+      </section>
+    </div>
+
+    <div class="side-col">
+      <section class="card" aria-live="polite">
+        <div class="row between">
+          <h2>Avvisi</h2>
+          <button type="button" class="btn small" id="btn-sound" aria-pressed="true">Suono attivo</button>
+        </div>
+        <div id="alerts"><p class="muted">Nessun avviso.</p></div>
+      </section>
+
+      <section class="card">
+        <h2>Nodi</h2>
+        <div id="nodes"></div>
+      </section>
+
+      <section class="card">
+        <h2>Interventi degli spettatori</h2>
+        <div id="interventions"><p class="muted">Nessun intervento.</p></div>
+      </section>
+
+      <section class="card">
+        <h2>Configurazione</h2>
+        <p id="cfg-version">–</p>
+        <label for="cfg" class="muted small">Carica un nuovo file (solo a stanza ferma)</label>
+        <input id="cfg" type="file" accept=".json,application/json">
+        <p class="small" id="cfg-result" role="status"></p>
+      </section>
+    </div>
+  </div>
+  <footer class="row between muted small">
+    <span id="conn">–</span>
+    <button type="button" class="link" id="btn-logout">Esci</button>
+  </footer>
+</main>
+
+<script src="/gm/gm.js"></script>
+</body>
+</html>

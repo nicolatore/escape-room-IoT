@@ -325,3 +325,33 @@ def test_drs_persisted(env):
     assert stored["data"]["status"] == "solved"
     assert env.db.find_docs("room_collection")[0]["data"]["current"] == 3
     assert len(env.twin.digital_replicas) == 10
+
+
+# --- dati per le interfacce ---------------------------------------------------
+
+def test_display_state_fields(env):
+    env.start()
+    s = env.pub.last("game/state")
+    assert s["puzzle_id"] == "E1" and s["duration_s"] == 3600 and s["puzzles_total"] == 7
+    solve_all(env, upto=5)
+    s = env.pub.last("game/state")
+    assert s["puzzle_id"] == "E6" and s["maze"] == ["up", "up", "right", "right", "down", "right"]
+    assert s["maze_pos"] == 0
+    env.ev("N2", "action", "joystick", "up")
+    assert env.pub.last("game/state")["maze_pos"] == 1
+
+
+def test_wrong_code_sets_error_event(env):
+    env.start()
+    solve_all(env, upto=3)
+    for k in ("1", "1", "1", "1", "OK"):
+        env.ev("N2", "input", "ir_1", k)
+    s = env.pub.last("game/state")
+    assert s["last_event"]["type"] == "error" and s["last_event"]["puzzle"] == "E4"
+    assert s["input"] == ""
+
+
+def test_elapsed_after_win(env):
+    env.start()
+    solve_all(env)
+    assert env.pub.last("game/state")["elapsed_s"] == 210

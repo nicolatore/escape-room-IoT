@@ -17,6 +17,9 @@ class PuzzleEvaluation(EventService):
         outcome = method(tw, p, sensor_id, value, t)
         tw.save(p)
         if outcome == "error":
+            # il display mostra "codice sbagliato" / "sequenza sbagliata"
+            room["last_event"] = {"type": "error", "puzzle": puzzle_id, "t": t}
+            tw.publish_state()
             tw.dispatch("puzzle_error", puzzle_id=puzzle_id, t=t)
         elif outcome == "solved":
             tw.dispatch("puzzle_solved", puzzle_id=puzzle_id, t=t)
@@ -50,8 +53,6 @@ class PuzzleEvaluation(EventService):
         if key == confirm:
             ok = "".join(buf) == code
             p["data"]["buffer"] = []
-            if not ok:
-                tw.publish_state()
             return "solved" if ok else "error"
         if key.isdigit() and len(key) == 1:
             if len(buf) < len(code):

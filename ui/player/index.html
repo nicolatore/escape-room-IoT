@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA · Display giocatori</title>
+<link rel="stylesheet" href="/player/player.css">
+</head>
+<body>
+<main id="app">
+  <header class="top">
+    <div class="col">
+      <p class="muted">Protocollo NOVA</p>
+      <p class="progress-label" id="progress-label">In attesa della squadra</p>
+    </div>
+    <div class="col right">
+      <p class="muted">Tempo rimasto</p>
+      <p class="timer" id="timer">--:--</p>
+    </div>
+  </header>
+
+  <ol class="steps" id="steps" aria-label="Avanzamento degli enigmi"></ol>
+
+  <div class="body">
+    <section class="card puzzle" id="puzzle">
+      <p class="eyebrow" id="puzzle-title"></p>
+      <h1 class="riddle" id="riddle"></h1>
+      <p class="sign" id="sign"></p>
+      <div id="widget"></div>
+      <div class="frozen" id="frozen" hidden>
+        <p>Sistema congelato da un Osservatore. Attendere…</p>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="card" id="memory-card" hidden>
+        <h2>Memoria di NOVA</h2>
+        <div id="memory"></div>
+      </section>
+      <section class="card">
+        <h2>Indizi</h2>
+        <div id="hints"><p class="muted">Nessun indizio per questo sistema.</p></div>
+      </section>
+      <section class="toast" id="toast" aria-live="polite" hidden></section>
+    </aside>
+  </div>
+
+  <footer class="foot">
+    <p>In caso di emergenza premete il pulsante rosso: le chiusure si aprono subito.</p>
+    <p id="conn" class="conn">Connessione…</p>
+  </footer>
+</main>
+
+<!-- Schermate a tutto schermo: attesa, apertura, fine partita -->
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-box">
+    <p class="eyebrow" id="ov-eyebrow"></p>
+    <div id="ov-text"></div>
+    <p class="muted" id="ov-foot"></p>
+  </div>
+</div>
+
+<script src="/shared/mqtt.min.js"></script>
+<script src="/player/player.js"></script>
+</body>
+</html>
