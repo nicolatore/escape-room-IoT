@@ -2,7 +2,7 @@
 
 | Sketch | Scheda | Enigmi | Attuatori |
 | --- | --- | --- | --- |
-| `N1/N1.ino` | Lolin NodeMCU v3 (ESP8266) | E1 RFID, E3 due GY-521, E7 bottone A | servo della scatola |
+| `N1/N1.ino` | Lolin NodeMCU v3 (ESP8266) | E1 RFID, E3 tilt switch, E7 bottone A, tilt switch sul coperchio (forzatura) | servo della scatola |
 | `N2/N2.ino` | Arduino Uno R4 WiFi | E2 fiamma, E4 IR, E5 due Hall, E6 joystick, E7 bottone B | LED RGB, luce della stanza, buzzer |
 
 I nodi non conoscono le regole del gioco. Leggono i sensori, mandano all'edge **solo i cambi di stato** ed eseguono i comandi confermandoli con un ack. Le soluzioni stanno solo nel `room_config.json` dell'edge.
@@ -25,13 +25,13 @@ I nodi non conoscono le regole del gioco. Leggono i sensori, mandano all'edge **
 | Componente | Pin | Note |
 | --- | --- | --- |
 | RC522 | SDA→D8, SCK→D5, MOSI→D7, MISO→D6, RST→D0, 3.3V→3V3 | mai al 5 V |
-| GY-521 n. 1 (`mpu_1`) | SDA→D2, SCL→D1, VCC→3V3 | AD0 libero: indirizzo 0x68 |
-| GY-521 n. 2 (`mpu_2`) | SDA→D2, SCL→D1, VCC→3V3 | **AD0→3V3**: indirizzo 0x69 |
+| Tilt switch E3 (`tilt_1`) | D1 ↔ GND | dentro l'oggetto, dritto quando l'oggetto è dritto |
+| Tilt switch coperchio (`box_lid`) | D2 ↔ GND | sotto il coperchio, dritto quando il coperchio è chiuso |
 | Bottone A (`btn_a`) | D3 ↔ GND | non tenerlo premuto all'accensione (D3 decide il boot) |
 | Servo (`servo_1`) | segnale→D4 | +5 V da alimentatore esterno, GND in comune con la NodeMCU |
 | Pulsante di emergenza | RX ↔ pulsante ↔ GND | vedi sotto |
 
-I GY-521 vanno fissati **piatti** sugli oggetti: "up" vuol dire chip verso l'alto (asse Z a +1 g), "down" capovolto. Gli angoli del servo (0° chiuso, 90° aperto) si cambiano in cima allo sketch.
+I tilt switch usano il pull-up interno: dritti chiudono il contatto (LOW), inclinati o capovolti lo aprono (HIGH). Per E3 "up" è l'oggetto dritto, "down" capovolto. Il tilt switch del coperchio fa partire un allarme di forzatura (`{"type":"tamper","sensor":"box_lid"}`) se il coperchio si apre mentre il servo tiene la scatola chiusa, cioè prima di E1. Dopo E1 o durante l'emergenza non scatta. Gli angoli del servo (0° chiuso, 90° aperto) si cambiano in cima allo sketch.
 
 ### N2 – Uno R4 WiFi
 
@@ -74,7 +74,7 @@ Tutti i topic hanno il prefisso `escape/room1/`.
 
 | Topic | Verso | Payload |
 | --- | --- | --- |
-| `node/N1/event`, `node/N2/event` | nodo → edge | `{"seq":…, "type":"input"\|"action", "sensor":"rfid_1", "value":"04A1B2C3"}`<br>`{"seq":…, "type":"ack", "cmd_id":"c-3f9a-0007"}`<br>`{"seq":…, "type":"emergency"}` |
+| `node/N1/event`, `node/N2/event` | nodo → edge | `{"seq":…, "type":"input"\|"action", "sensor":"rfid_1", "value":"04A1B2C3"}`<br>`{"seq":…, "type":"ack", "cmd_id":"c-3f9a-0007"}`<br>`{"seq":…, "type":"emergency"}`<br>`{"seq":…, "type":"tamper", "sensor":"box_lid"}` (solo N1) |
 | `node/<id>/status` | nodo → edge (retained, anche come *last will*) | `{"online":true\|false, "battery":null}` |
 | `node/<id>/cmd` | edge → nodo | N1: `{"cmd_id","action":"unlock"\|"lock","target":"servo_1"}`<br>N2: `{"cmd_id","action":"set","target":"led_rgb","value":"red"\|"blue"\|"off"}`<br>tutti e due: `{"cmd_id","action":"reset"}` |
 | `node/<id>/config` | edge → nodo (retained) | soglie e debounce dei sensori, presi da `sensor_params` del config |
@@ -85,7 +85,7 @@ Valori mandati per sensore:
 | Sensore | Tipo | Valore | Quando |
 | --- | --- | --- | --- |
 | `rfid_1` | input | UID in esadecimale maiuscolo, es. `04A1B2C3` | a ogni tag appoggiato; lo stesso tag tenuto fermo non si rimanda |
-| `mpu_1`, `mpu_2` | action | `up` / `down` | quando l'orientamento cambia e resta fermo per 300 ms |
+| `tilt_1` | action | `up` / `down` | quando l'orientamento cambia e resta fermo per 300 ms (`debounce_ms` nel config) |
 | `flame_1`, `hall_1`, `hall_2` | action | `1` / `0` | sui cambi di stato |
 | `ir_1` | input | `0`…`9`, `OK` (tasto PLAY/PAUSE), nomi degli altri tasti | a ogni tasto; il tasto tenuto premuto non ripete |
 | `joystick` | action | `up` / `down` / `left` / `right` | quando la levetta supera la soglia; la mossa dopo richiede il ritorno al centro |
@@ -95,7 +95,7 @@ Altre scelte:
 
 - **`seq` parte da un numero casuale** a ogni accensione: l'edge scarta i `seq` già visti, e ripartire da 1 dopo un riavvio farebbe scartare eventi buoni.
 - **Comandi ripetuti**: se l'edge ritrasmette un `cmd_id` già eseguito, il nodo rimanda solo l'ack. Per questo il `cmd_id` contiene un prefisso casuale scelto a ogni avvio dell'edge (`c-3f9a-0007`): dopo un riavvio i numeri ripartono, ma gli id non coincidono con quelli che i nodi ricordano.
-- **Dopo un `reset` o una riconnessione** i nodi rimandano lo stato attuale di MPU, fiamma e Hall, perché l'edge lo azzera a inizio partita.
+- **Dopo un `reset` o una riconnessione** i nodi rimandano lo stato attuale del tilt switch di E3, della fiamma e degli Hall, perché l'edge lo azzera a inizio partita.
 - **PubSubClient pubblica solo con QoS 0.** Per non perdere eventi quando la rete cade, i nodi li tengono in una piccola coda e li mandano alla riconnessione, scartando quelli più vecchi di 5 s. I bottoni di E7 non vanno in coda: arrivando insieme in ritardo sembrerebbero simultanei. Per i comandi l'affidabilità la dà già l'ack con ritrasmissione dell'edge.
 - **Risparmio energetico**: niente deep sleep. N1 usa il *modem sleep* dell'ESP8266, che tiene il WiFi agganciato.
 
@@ -107,7 +107,7 @@ Altre scelte:
    mosquitto_sub -h localhost -t "escape/room1/#" -v
    ```
 3. Accendete un nodo: devono comparire `node/N1/status {"online":true,…}` e poi, muovendo i sensori, gli eventi.
-4. **UID dei tag**: appoggiate i tre tag e copiate gli UID che compaiono (anche nel monitor seriale) in `edge/config/room_config.json`, al posto di `UID_TAG_1`, `UID_TAG_2`, `UID_TAG_3`.
+4. **UID dei tag**: E1 usa due tag, già scritti in `edge/config/room_config.json` (`solution.sequence`: prima `2ACCD380`, il blu, poi `B9A16CE5`, il rosso). Se cambiate tag, appoggiateli e copiate lì gli UID che compaiono nel monitor seriale, **senza i due punti** e in maiuscolo.
 5. **Regolazioni**, in cima a `N2.ino`: se il joystick ha le direzioni scambiate (`JOY_INVERT_X`, `JOY_INVERT_Y`), se la calamita abbassa il valore invece di alzarlo (`HALL_INVERT`), se il LED RGB è ad anodo comune (`LED_COMMON_ANODE`). Le soglie invece si cambiano in `sensor_params` del config, senza ricaricare lo sketch.
 6. **Partita di prova**: avviate una partita dall'API del game master e giocatela con i sensori veri.
 

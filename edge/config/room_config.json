@@ -18,8 +18,7 @@
       "battery_threshold": 20,
       "sensors": [
         {"sensor_id": "rfid_1", "pin": "D5-D8, D0", "puzzle_id": "E1", "kind": "rfid"},
-        {"sensor_id": "mpu_1", "pin": "I2C 0x68", "puzzle_id": "E3", "kind": "orientation"},
-        {"sensor_id": "mpu_2", "pin": "I2C 0x69", "puzzle_id": "E3", "kind": "orientation"},
+        {"sensor_id": "tilt_1", "pin": "D1", "puzzle_id": "E3", "kind": "orientation"},
         {"sensor_id": "btn_a", "pin": "D3", "puzzle_id": "E7", "kind": "button"}
       ],
       "actuators": [
@@ -27,8 +26,7 @@
       ],
       "sensor_params": {
         "rfid_1": {"debounce_ms": 300},
-        "mpu_1": {"threshold_g": 0.6},
-        "mpu_2": {"threshold_g": 0.6},
+        "tilt_1": {"debounce_ms": 300},
         "btn_a": {"debounce_ms": 30}
       }
     },
@@ -63,11 +61,11 @@
       "id": "E1", "order": 1, "name": "E1 · Tag colorati", "kind": "sequence",
       "description": "Posizionare gli oggetti colorati nel punto giusto, nell'ordine corretto",
       "sensors": [{"sensor_id": "rfid_1", "node_id": "N1"}],
-      "solution": {"sequence": ["UID_TAG_1", "UID_TAG_2", "UID_TAG_3"]},
+      "solution": {"sequence": ["2ACCD380", "B9A16CE5"]},
       "actuators": [{"actuator_id": "servo_1", "node_id": "N1", "on_solve": "unlock"}],
       "reveal": "Sistema 1, Memoria: riattivato. Ricordo... il professore teneva qualcosa in quella scatola. Ora è aperta.",
-      "riddle": "Ogni mio giorno cominciava nel buio, bruciava a mezzogiorno e finiva in fiamme. Raccontatemi la giornata sul mio vecchio leggio, un momento alla volta.",
-      "hints": ["Tre oggetti, tre momenti della giornata. Conta l'ordine in cui li appoggiate.", "Notte, mezzogiorno, tramonto: blu, giallo, rosso."]
+      "riddle": "Ogni mio giorno cominciava nel buio e finiva in fiamme. Raccontatemi la giornata sul mio vecchio leggio, un momento alla volta.",
+      "hints": ["Due oggetti, due momenti della giornata. Conta l'ordine in cui li appoggiate.", "Prima la notte, poi il tramonto: prima il blu, poi il rosso."]
     },
     {
       "id": "E2", "order": 2, "name": "E2 · La fiamma", "kind": "states",
@@ -80,17 +78,16 @@
       "hints": ["Il cuore di NOVA è dove brilla la luce blu.", "Accendete l'accendino vicino al sensore per qualche secondo, poi allontanatelo."]
     },
     {
-      "id": "E3", "order": 3, "name": "E3 · Oggetti capovolti", "kind": "states",
-      "description": "Capovolgere gli oggetti nel modo corretto",
+      "id": "E3", "order": 3, "name": "E3 · Oggetto capovolto", "kind": "states",
+      "description": "Capovolgere l'oggetto giusto",
       "sensors": [
-        {"sensor_id": "mpu_1", "node_id": "N1", "required_state": "down"},
-        {"sensor_id": "mpu_2", "node_id": "N1", "required_state": "up"}
+        {"sensor_id": "tilt_1", "node_id": "N1", "required_state": "down"}
       ],
       "solution": {},
       "actuators": [],
       "reveal": "Sistema 3, Orologio: sincronizzato. Nella memoria trovo un numero: 4712.",
       "riddle": "Il mio tempo scorre al contrario. Rimettete le cose come le vedrei io.",
-      "hints": ["I due oggetti sul tavolo non sono decorazioni.", "Capovolgete i due oggetti nel verso giusto e lasciateli fermi qualche secondo."]
+      "hints": ["Sul tavolo c'è un oggetto che misura il tempo.", "Capovolgetelo e lasciatelo fermo qualche secondo."]
     },
     {
       "id": "E4", "order": 4, "name": "E4 · Il telecomando", "kind": "code",

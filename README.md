@@ -73,7 +73,7 @@ python tools/simulate_node.py --demo          # gioca tutti e 7 gli enigmi
 curl localhost:5000/api/game/state -H "Authorization: Bearer $TOKEN"
 ```
 
-Senza `--demo` il simulatore è interattivo (`tag UID_TAG_1`, `key 4`, `move up`, `both`, `emergency`, …: l'elenco è in testa al file).
+Senza `--demo` il simulatore è interattivo (`tag 2ACCD380`, `key 4`, `move up`, `both`, `emergency`, …: l'elenco è in testa al file).
 
 ### Test
 
@@ -100,4 +100,4 @@ Tutte con header `Authorization: Bearer <token>`.
 
 - Ogni messaggio su `node/<id>/event` porta un `seq` che cresce di 1; dopo un riavvio riparte da 1 (l'edge lo sa dallo `status` online).
 - Ogni comando su `node/<id>/cmd` va confermato con un evento `ack` con lo stesso `cmd_id`, ed eseguito una volta sola anche se arriva due volte.
-- Dopo un `reset` (e all'avvio) i sensori a stato (fiamma, MPU, hall) ripubblicano il loro stato attuale.
+- Dopo un `reset` (e all'avvio) i sensori a stato (fiamma, tilt switch di E3, hall) ripubblicano il loro stato attuale.
