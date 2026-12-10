@@ -82,7 +82,7 @@ def env(cfg):
 
 def solve_all(e, upto=7):
     steps = {
-        1: lambda: [e.ev("N1", "input", "rfid_1", u) for u in ("UID_TAG_1", "UID_TAG_2", "UID_TAG_3")],
+        1: lambda: [e.ev("N1", "input", "rfid_1", u) for u in ("2ACCD380", "B9A16CE5")],
         2: lambda: e.ev("N2", "action", "flame_1", 1),
         3: lambda: e.ev("N1", "action", "tilt_1", "down"),
         4: lambda: [e.ev("N2", "input", "ir_1", k) for k in ("4", "7", "1", "2", "OK")],
@@ -144,19 +144,19 @@ def test_inactive_puzzle_ignored(env):
 
 def test_duplicate_seq_dropped(env):
     env.start()
-    msg = {"seq": 99, "type": "input", "sensor": "rfid_1", "value": "UID_TAG_1"}
+    msg = {"seq": 99, "type": "input", "sensor": "rfid_1", "value": "2ACCD380"}
     assert route(env.twin, env.ctrl, "node/N1/event", msg) == "forwarded"
     assert route(env.twin, env.ctrl, "node/N1/event", msg) == "duplicate"
-    assert env.twin.puzzles["E1"]["data"]["buffer"] == ["UID_TAG_1"]
+    assert env.twin.puzzles["E1"]["data"]["buffer"] == ["2ACCD380"]
 
 
 def test_bruteforce_alert_after_five_errors_in_20s(env):
     env.start()
     for i in range(4):
-        env.ev("N1", "input", "rfid_1", "X"); env.ev("N1", "input", "rfid_1", "Y"); env.ev("N1", "input", "rfid_1", "Z")
+        env.ev("N1", "input", "rfid_1", "X"); env.ev("N1", "input", "rfid_1", "Y")
         env.clock.advance(3)
     assert env.pub.last("game/alert") is None
-    env.ev("N1", "input", "rfid_1", "X"); env.ev("N1", "input", "rfid_1", "Y"); env.ev("N1", "input", "rfid_1", "Z")
+    env.ev("N1", "input", "rfid_1", "X"); env.ev("N1", "input", "rfid_1", "Y")
     a = env.pub.last("game/alert")
     assert a["type"] == "brute_force" and a["puzzle"] == "E1"
     assert env.twin.puzzles["E1"]["data"]["errors"] == []
@@ -165,7 +165,7 @@ def test_bruteforce_alert_after_five_errors_in_20s(env):
 def test_slow_errors_no_alert(env):
     env.start()
     for i in range(6):
-        for u in ("X", "Y", "Z"):
+        for u in ("X", "Y"):
             env.ev("N1", "input", "rfid_1", u)
         env.clock.advance(6)
     assert env.pub.last("game/alert") is None
@@ -234,7 +234,7 @@ def test_interventions(env):
     assert env.twin.room["data"]["end_at"] == end  # limitato a ±20 s
     env.twin.dispatch("spectator_intervention", intervention_id="i-3", type="freeze")
     assert env.twin.puzzles["E1"]["data"]["status"] == "frozen"
-    env.ev("N1", "input", "rfid_1", "UID_TAG_1")
+    env.ev("N1", "input", "rfid_1", "2ACCD380")
     assert env.twin.puzzles["E1"]["data"]["buffer"] == []  # ignorato durante il blocco
     env.tick(11)
     assert env.twin.puzzles["E1"]["data"]["status"] == "active"

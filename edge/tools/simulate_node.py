@@ -7,7 +7,7 @@ Serve a provare l'edge prima di montare l'hardware.
 
 Comandi interattivi (uno per riga):
   online N1 | offline N1
-  tag UID_TAG_1             E1, lettore RFID su N1
+  tag 2ACCD380              E1, lettore RFID su N1
   flame 1                   E2, sensore di fiamma su N2
   tilt down | tilt up       E3, tilt switch nell'oggetto su N1
   key 4 | key OK            E4, telecomando IR su N2
@@ -96,7 +96,7 @@ class Sim:
             print("Comando sconosciuto")
 
 
-DEMO = ["online N1", "online N2", "tag UID_TAG_1", "tag UID_TAG_2", "tag UID_TAG_3",
+DEMO = ["online N1", "online N2", "tag 2ACCD380", "tag B9A16CE5",
         "flame 1", "tilt down", "key 4", "key 7", "key 1", "key 2", "key OK",
         "hall 1 1", "hall 2 1", "move up", "move up", "move right", "move right", "move down",
         "move right", "both"]
