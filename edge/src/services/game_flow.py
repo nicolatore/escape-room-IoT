@@ -1,10 +1,17 @@
 """Servizio Avanzamento partita: F2 dopo "Esito?" (risolto), F10 fine partita, F14 comandi GM."""
+import secrets
 import uuid
 
 from src.digital_twin.escape_room import GameError
 from src.services.event_service import EventService
 
 COMMAND_ACTIONS = {"unlock", "lock"}
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # senza 0/O e 1/I, che si confondono
+
+
+def new_access_code(length=5):
+    """Codice che il game master dà agli spettatori per entrare nella partita (FR13)."""
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(length))
 
 
 class GameFlow(EventService):
@@ -23,9 +30,11 @@ class GameFlow(EventService):
             "started_at": t, "end_at": t + tw.room["profile"]["duration_s"], "ended_at": None,
             "current": 0, "solved": [], "hints": [], "revealed": [], "interventions": [],
             "last_event": {"type": "start", "text": "Partita iniziata", "t": t},
+            "access_code": new_access_code(),
         })
         self._activate(tw, 1, t)
         tw.save(tw.room)
+        tw.publish_access()
         tw.publish_state(public=True)
         return room["match_id"]
 
@@ -50,8 +59,10 @@ class GameFlow(EventService):
         self._reset_puzzles(tw)
         tw.room["data"].update({"status": "idle", "current": 0, "solved": [], "hints": [],
                                 "revealed": [], "interventions": [], "last_event": {},
-                                "match_id": None, "ended_at": None, "end_at": None})
+                                "match_id": None, "ended_at": None, "end_at": None,
+                                "access_code": None})
         tw.save(tw.room)
+        tw.publish_access()
         tw.publish_state(public=True)
         return "reset"
 

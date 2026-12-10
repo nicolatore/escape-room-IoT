@@ -211,6 +211,7 @@ class EscapeRoomTwin(DigitalTwin):
             "revealed": list(d.get("revealed", [])), "last_event": d.get("last_event", {}),
             "title": None, "riddle": None, "puzzle_status": None,
             "duration_s": int(self.room["profile"]["duration_s"]),
+            "access_code": d.get("access_code"),  # solo LAN: il GM lo dà agli spettatori
             "puzzles_total": len(self.puzzles),
         }
         if d.get("started_at") and d.get("ended_at"):
@@ -237,6 +238,39 @@ class EscapeRoomTwin(DigitalTwin):
                 "solved": list(d.get("solved", [])), "current": d.get("current", 0),
                 "title": p["profile"]["name"] if p and d.get("status") == "running" else None,
                 "remaining_s": self.remaining_s()}
+
+    def republish_retained(self) -> None:
+        """Ripubblica i messaggi retained (config dei nodi e stato) a ogni connessione al broker.
+
+        Il config si carica all'avvio, prima che il client MQTT sia collegato: se il
+        broker parte dopo l'edge, o viene riavviato, senza questo il display e i nodi
+        resterebbero senza stato finché non succede qualcosa nella partita.
+        """
+        with self.lock:
+            if not self.room:
+                return
+            version = self.room["metadata"].get("config_version")
+            for node_id, node in self.nodes.items():
+                self.publish(f"node/{node_id}/config",
+                             {"version": version, "sensors": node["profile"]["sensor_params"]},
+                             retain=True, qos=1)
+            self.publish_access()
+            self.publish_state(public=True)
+
+    def game_access(self) -> Dict:
+        """Dati per il cloud: codice d'accesso degli spettatori e limiti degli interventi.
+
+        Va al cloud su un topic a parte (game/access) e non in game/public, perché il
+        cloud inoltra game/public agli spettatori e il codice non deve finirci.
+        """
+        d = self.room["data"] if self.room else {}
+        prof = self.room["profile"] if self.room else {}
+        return {"match_id": d.get("match_id"), "code": d.get("access_code"),
+                "max_interventions": prof.get("max_interventions", 3),
+                "time_delta_s": prof.get("time_delta_s", 20), "freeze_s": prof.get("freeze_s", 10)}
+
+    def publish_access(self) -> None:
+        self.publish("game/access", self.game_access(), retain=True, qos=1)
 
     def publish_state(self, public: bool = False) -> None:
         self.publish("game/state", self.game_state(), retain=True, qos=1)

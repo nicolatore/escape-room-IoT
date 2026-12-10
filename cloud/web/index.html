@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101219">
+<title>Osservatori · Smart Escape Room</title>
+<link rel="stylesheet" href="/web/spectator.css">
+</head>
+<body>
+<main id="app">
+  <header class="top">
+    <span class="live" id="live-badge"><i></i><span id="live-text">Collegamento…</span></span>
+    <span class="muted small" id="match"></span>
+  </header>
+
+  <section class="col">
+    <p class="muted small">Tempo rimasto</p>
+    <h1 class="timer" id="timer">--:--</h1>
+  </section>
+
+  <section class="col">
+    <p class="muted small" id="progress-label">Enigmi risolti</p>
+    <div class="bars" id="bars" aria-hidden="true"></div>
+  </section>
+
+  <section class="card" id="current-card">
+    <p class="muted small" id="current-label">Enigma in corso</p>
+    <p class="current" id="current">–</p>
+  </section>
+
+  <!-- Ingresso con il codice della partita -->
+  <form class="card col" id="join" hidden>
+    <h2>Diventa un Osservatore</h2>
+    <p class="muted small">Il codice te lo dà il game master. Con il tuo nome puoi aiutare o ostacolare la squadra.</p>
+    <label for="code">Codice della partita</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" inputmode="text" required>
+    <label for="nickname">Il tuo nome</label>
+    <input id="nickname" autocomplete="nickname" maxlength="20" required>
+    <p class="error" id="join-error" role="alert"></p>
+    <button type="submit" class="btn primary">Entra</button>
+  </form>
+
+  <!-- Interventi (FR13) -->
+  <section class="col" id="actions" hidden>
+    <div class="row between">
+      <h2>I tuoi interventi</h2>
+      <p class="muted small" id="left">–</p>
+    </div>
+    <p class="help small">Aiuta la squadra</p>
+    <div class="grid2">
+      <button type="button" class="btn help-btn" data-type="hint">Manda un indizio</button>
+      <button type="button" class="btn help-btn" data-type="time_plus" id="btn-plus">+20 secondi</button>
+    </div>
+    <p class="hinder small">Ostacola la squadra</p>
+    <div class="grid2">
+      <button type="button" class="btn hinder-btn" data-type="time_minus" id="btn-minus">−20 secondi</button>
+      <button type="button" class="btn hinder-btn" data-type="disturb">Luci e suoni</button>
+      <button type="button" class="btn hinder-btn wide" data-type="freeze" id="btn-freeze">Blocca l'enigma per 10 s</button>
+    </div>
+    <p class="feedback small" id="feedback" role="status"></p>
+    <p class="muted small" id="who"></p>
+  </section>
+
+  <section class="card" id="ended" hidden>
+    <p class="ended" id="ended-text"></p>
+  </section>
+
+  <footer class="row between small">
+    <a href="/stats/">Statistiche e classifica</a>
+    <button type="button" class="link" id="logout" hidden>Esci</button>
+  </footer>
+</main>
+<script src="/web/spectator.js"></script>
+</body>
+</html>

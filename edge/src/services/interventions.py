@@ -19,24 +19,31 @@ class Interventions(EventService):
             return "ignored"
         prof = tw.room["profile"]
         time_changed = False
+        # testi della storyline: gli spettatori sono gli "Osservatori"
+        name = str(spectator or "").strip()[:20]
+        who = f"L'Osservatore {name}" if name else "Un Osservatore"
+        by = name or "un Osservatore"
         if type == "time":
             limit = prof["time_delta_s"]
             delta = max(-limit, min(limit, int(delta_s or 0)))
             room["end_at"] += delta
             time_changed = True
-            text = f"{'+' if delta > 0 else '−'}{abs(delta)} s da uno spettatore"
+            if delta >= 0:
+                text = f"{who} ha rallentato il Protocollo Eclissi: +{delta} s"
+            else:
+                text = f"{who} ha accelerato il Protocollo Eclissi: −{abs(delta)} s"
         elif type == "hint":
             tw.service("GameFlow").add_hint(tw, "spectator")
-            text = "Indizio da uno spettatore"
+            text = f"{who} vi manda un frammento degli appunti."
         elif type == "disturb":
             tw.send_fx("disturb", 5000)
-            text = "Disturbo da uno spettatore"
+            text = f"Interferenza nei circuiti! (opera di {by})"
         else:  # freeze
             p = tw.active_puzzle()
             if p is not None and p["data"].get("status") == "active":
                 p["data"].update({"status": "frozen", "frozen_until": t + prof["freeze_s"]})
                 tw.save(p)
-            text = f"Enigma bloccato per {prof['freeze_s']} s da uno spettatore"
+            text = f"Sistema congelato da {by} per {prof['freeze_s']} s. Attendere..."
         room["interventions"] = room.get("interventions", []) + [
             {"intervention_id": intervention_id, "spectator": spectator, "type": type, "at": t}]
         room["last_event"] = {"type": "spectator", "text": text, "t": t}

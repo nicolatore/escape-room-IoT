@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistiche · Smart Escape Room</title>
+<link rel="stylesheet" href="/web/spectator.css">
+<style>
+  #app{max-width:900px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi b{display:block;font-family:var(--display);font-size:30px;font-weight:700;color:var(--accent)}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  th{font-size:13px;font-weight:500;color:var(--muted)}
+  td.num,th.num{text-align:right}
+  .bar{height:8px;border-radius:4px;background:var(--line);min-width:80px}
+  .bar i{display:block;height:100%;border-radius:4px;background:var(--ok)}
+  .scroll{overflow-x:auto}
+  .pill{font-size:12px;padding:2px 8px;border-radius:999px;background:#262A38}
+  .pill.won{background:#16281F;color:var(--help)}
+  .pill.lost,.pill.emergency{background:#2A1714;color:var(--hinder)}
+</style>
+</head>
+<body>
+<main id="app">
+  <header class="row between">
+    <h1 style="font-family:var(--display);font-size:28px">Statistiche</h1>
+    <a href="/" class="small">Torna alla diretta</a>
+  </header>
+
+  <section class="kpis">
+    <div class="card kpi"><span class="muted small">Partite giocate</span><b id="k-matches">–</b></div>
+    <div class="card kpi"><span class="muted small">Vinte</span><b id="k-rate">–</b></div>
+    <div class="card kpi"><span class="muted small">Tempo medio di vittoria</span><b id="k-avg">–</b></div>
+  </section>
+
+  <section class="card">
+    <h2>Classifica</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Squadra</th><th class="num">Tempo</th><th class="num">Indizi</th><th class="num">Interventi subiti</th></tr></thead>
+      <tbody id="leaderboard"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>Enigmi</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Enigma</th><th class="num">Tempo medio</th><th class="num">Indizi medi</th><th>Risolto nel</th></tr></thead>
+      <tbody id="puzzles"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>Ultime partite</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Squadra</th><th>Esito</th><th class="num">Tempo</th><th>Data</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table></div>
+  </section>
+  <p class="muted small">Aggiornate a ogni fine partita (game/summary dall'edge).</p>
+</main>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const fmt = (s) => s == null ? "–" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const RESULT = { won: "Vinta", lost: "Tempo scaduto", emergency: "Interrotta" };
+  const td = (text, cls) => { const e = document.createElement("td"); e.textContent = text; if (cls) e.className = cls; return e; };
+  const tr = (...cells) => { const r = document.createElement("tr"); r.append(...cells); return r; };
+  const empty = (cols, text) => { const c = td(text, "muted"); c.colSpan = cols; return [tr(c)]; };
+
+  fetch("/api/stats").then((r) => r.json()).then((s) => {
+    $("k-matches").textContent = s.matches;
+    $("k-rate").textContent = s.matches ? `${Math.round(s.win_rate * 100)} %` : "–";
+    $("k-avg").textContent = fmt(s.avg_win_s);
+
+    $("leaderboard").replaceChildren(...(s.leaderboard.length ? s.leaderboard.map((m, i) =>
+      tr(td(String(i + 1)), td(m.team), td(fmt(m.total_s), "num"), td(String(m.hints), "num"), td(String(m.interventions), "num")))
+      : empty(5, "Nessuna vittoria per ora.")));
+
+    $("puzzles").replaceChildren(...(s.puzzles.length ? s.puzzles.map((p) => {
+      const bar = document.createElement("td");
+      const b = document.createElement("div"); b.className = "bar";
+      const i = document.createElement("i"); i.style.width = `${Math.round(p.solve_rate * 100)}%`;
+      b.append(i); bar.append(b); bar.title = `${Math.round(p.solve_rate * 100)} % delle partite`;
+      return tr(td(`${p.id} · ${p.name}`), td(fmt(p.avg_time_s), "num"), td(String(p.avg_hints), "num"), bar);
+    }) : empty(4, "Nessun dato.")));
+
+    $("recent").replaceChildren(...(s.recent.length ? s.recent.map((m) => {
+      const res = document.createElement("td");
+      const pill = document.createElement("span"); pill.className = `pill ${m.result}`; pill.textContent = RESULT[m.result] || m.result;
+      res.append(pill);
+      return tr(td(m.team), res, td(fmt(m.total_s), "num"),
+                td(m.date ? new Date(m.date + (m.date.endsWith("Z") || m.date.includes("+") ? "" : "Z")).toLocaleString("it-IT") : "–"));
+    }) : empty(4, "Nessuna partita.")));
+  }).catch(() => { $("k-matches").textContent = "Errore"; });
+})();
+</script>
+</body>
+</html>

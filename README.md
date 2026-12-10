@@ -9,7 +9,7 @@ Un'escape room in cui gli oggetti della stanza sono "intelligenti": due nodi (N1
 | `edge/` | Digital Twin, servizi, API del game master, broker MQTT, simulatore dei nodi | Fatto, con test |
 | `firmware/` | Sketch di N1 e N2 (vedi [firmware/README.md](firmware/README.md)) | Provato sulle schede |
 | `ui/` | Display giocatori e dashboard GM, servite dall'edge (vedi [ui/README.md](ui/README.md)) | Fatto, provato con il simulatore |
-| `cloud/` | Web app e backend degli spettatori, statistiche | Da fare |
+| `cloud/` | Web app e backend degli spettatori, statistiche (vedi [cloud/README.md](cloud/README.md)) | Fatto, in locale |
 
 ## Edge in breve
 

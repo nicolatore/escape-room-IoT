@@ -1,0 +1,16 @@
+# Configurazione del cloud (backend spettatori e statistiche).
+mqtt:
+  # Broker del cloud: il bridge dell'edge si collega qui (vedi mosquitto/mosquitto.conf)
+  host: "localhost"
+  port: 1884
+  prefix: "escape/room1/"
+  client_id: "cloud-backend"
+http:
+  host: "0.0.0.0"
+  port: 8000
+mongo:
+  uri: "mongodb://localhost:27017"
+  db: "escape_cloud"
+# Firma i cookie di sessione degli spettatori: cambiatela prima della demo.
+secret_key: "cambia-questa-chiave"
+puzzles_total: 7

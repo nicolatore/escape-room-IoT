@@ -25,6 +25,7 @@ Il display non invia niente: i giocatori agiscono sugli oggetti. Si può puntare
 
 ## Dashboard del game master (`gm/`)
 
+- codice spettatori della partita in corso, da dare a chi segue dalla web app del cloud;
 - avvio partita (con il nome della squadra), reset della stanza (va confermato con una seconda pressione), sblocco dell'enigma attivo, indizio libero;
 - tabella degli enigmi con stato, tempo, indizi usati; per E4 il codice digitato, per E6 il passo raggiunto;
 - avvisi con suono (emergenza, tentativi a caso, forzatura, nodo offline, comando non confermato, batteria);
