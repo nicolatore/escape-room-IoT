@@ -36,6 +36,10 @@ h2{margin:0;font-family:var(--display);font-size:20px;font-weight:500}
 .btn.dark{border:0;background:var(--text);color:#fff;font-weight:600}
 .btn.danger{border-color:#B42318;color:#B42318;font-weight:600}
 .btn.danger.confirm{background:#B42318;color:#fff}
+.btn.emergency{border:3px solid #FFD34D;background:#C8102E;color:#fff;font-weight:700}
+.btn.emergency.confirm{background:#7A0916}
+.btn.emergency:disabled{background:#E7A3AC;border-color:#F3E3BF;color:#fff}
+.emergency-by{margin:6px 0 0;font-weight:600;color:#B42318}
 .btn.small{min-height:32px;padding:0 12px;font-size:13px}
 .link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit}
 input,textarea{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #C9CED8;background:#fff}

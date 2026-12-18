@@ -93,6 +93,8 @@ Tutte con header `Authorization: Bearer <token>`.
 | POST | `/api/game/hint` `{"text"}` | Indizio ai giocatori |
 | POST | `/api/game/unlock` | Considera risolto l'enigma attivo |
 | POST | `/api/game/reset` | Stanza allo stato iniziale |
+| POST | `/api/game/emergency/gm` | Emergenza dal game master: fine partita senza ripresa, scatola aperta |
+| POST | `/api/game/emergency` | Emergenza dal display giocatori (senza token): come sopra, segnalata col nome della squadra |
 | POST | `/api/game/config` | Carica un nuovo `room_config.json` (solo a stanza ferma) |
 | GET | `/api/game/state` | Stato completo per la dashboard |
 

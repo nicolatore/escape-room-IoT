@@ -4,7 +4,8 @@
  *   <prefix>game/state  (retained) stato della partita visto dai giocatori
  *   <prefix>game/alert            avvisi: qui si usano solo emergency e brute_force
  *   <prefix>node/+/status (retained) nodi online/offline: con un nodo offline compare lo stallo
- * Non invia nulla: i giocatori agiscono sugli oggetti, non sullo schermo.
+ * Invia solo il pulsante di emergenza (POST /api/game/emergency): per il resto i
+ * giocatori agiscono sugli oggetti, non sullo schermo.
  *
  * Parametri opzionali nell'URL: ?broker=ws://host:9001&prefix=escape/room1/
  */
@@ -29,7 +30,7 @@
     ],
     won: ["Tutti i sistemi online. Ricordo tutto, ora.", "Il professore non è scomparso: vi stava aspettando. Le porte si aprono.", "Tempo: {time}"],
     lost: ["Protocollo Eclissi completato. Laboratorio sigillato.", "Il professore dovrà aspettare la prossima squadra."],
-    emergency: ["PARTITA INTERROTTA.", "Porte aperte. Uscite con calma."],
+    emergency: ["Partita interrotta per emergenza.", "Segnalazione da {by}."],
     paused: ["Nodo offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
     pausedIdle: ["Nodo offline, in attesa di riavvio.", "La partita potrà iniziare appena tornerà online."],
     hint: {
@@ -221,6 +222,10 @@
     if (evKey && evKey !== lastEventKey && !firstState) onEvent(ev, s);
     lastEventKey = evKey;
 
+    // il pulsante di emergenza c'è solo durante la partita (anche in stallo)
+    if (emergencySent && s.match_id !== emergencyMatch) emergencySent = false;  // nuova partita
+    $("btn-emergency").hidden = emergencySent || !(status === "running" || status === "paused");
+
     // schermate a tutto schermo. Lo stallo vale anche a partita ferma: con un nodo
     // offline la stanza non è pronta, qualunque sia lo stato della partita.
     const ended = status === "won" || status === "lost" || status === "emergency";
@@ -242,14 +247,37 @@
               TEXT.won.map((l) => l.replace("{time}", fmt(s.elapsed_s ?? 0))), s.team ? `Squadra ${s.team}` : "");
     } else if (status === "lost") {
       overlay("lost", "Tempo scaduto", TEXT.lost, systems(solved.length, total));
-    } else if (status === "emergency") {
-      overlay("emergency", "Emergenza", TEXT.emergency, "");
+    } else if (status === "emergency" || emergencySent) {
+      showEmergency(s.emergency_by || (status === "emergency" ? "Game master" : myName()));
     } else if (status === "paused" || stalled.length) {
       showStall(stalled, status);
     } else {
       overlay("waiting", "Protocollo NOVA", TEXT.waiting, "Il game master avvierà la partita.");
     }
     firstState = false;
+  }
+
+  // --- pulsante di emergenza (FR10) ----------------------------------------
+  let emergencySent = false, emergencyMatch = null;
+  $("btn-emergency").addEventListener("click", () => {
+    if (emergencySent) return;
+    emergencySent = true;                       // schermata subito, senza aspettare l'edge
+    emergencyMatch = state ? state.match_id : null;
+    showEmergency(myName());
+    $("btn-emergency").hidden = true;
+    const send = (attempt) => fetch("/api/game/emergency", { method: "POST" })
+      .catch(() => { if (attempt < 5) setTimeout(() => send(attempt + 1), 1000); });
+    send(1);
+  });
+
+  // chi ha premuto il pulsante sul display: la squadra, se il GM le ha dato un nome
+  function myName() {
+    return (state && state.team && state.team.trim()) || "giocatori";
+  }
+
+  function showEmergency(by) {
+    overlay("emergency", "Emergenza", TEXT.emergency.map((l) => l.replace("{by}", by)),
+            "Il game master è stato avvisato. Uscite con calma.");
   }
 
   function showStall(nodes, status) {

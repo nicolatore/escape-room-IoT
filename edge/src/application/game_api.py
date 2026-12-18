@@ -1,4 +1,7 @@
-"""API HTTP del game master (F14, F15): raggiungibili solo dalla LAN, con token."""
+"""API HTTP del game master (F14, F15): raggiungibili solo dalla LAN, con token.
+
+Unica eccezione senza token: il pulsante di emergenza del display giocatori (FR10).
+"""
 import hmac
 from functools import wraps
 
@@ -70,6 +73,22 @@ def config():
         return jsonify({"error": "Il corpo deve essere JSON"}), 400
     version = _twin().load_config(cfg)
     return jsonify({"version": version}), 200
+
+
+@game_api.route("/emergency", methods=["POST"])
+def emergency():
+    """Pulsante di emergenza sul display giocatori: niente token, deve funzionare sempre."""
+    tw = _twin()
+    with tw.lock:
+        results = tw.dispatch("player_emergency", t=tw.clock.now())
+        return jsonify({"result": results[0] if results else None, "status": tw.room["data"].get("status")})
+
+
+@game_api.route("/emergency/gm", methods=["POST"])
+@gm_only
+def gm_emergency():
+    """Pulsante di emergenza della dashboard del game master."""
+    return _command("gm_emergency", t=_twin().clock.now())
 
 
 @game_api.route("/state", methods=["GET"])

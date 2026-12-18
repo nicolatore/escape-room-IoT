@@ -81,6 +81,9 @@ body.studio #app{background:radial-gradient(1200px 600px at 80% -10%,#14263A 0%,
 .overlay.won #ov-text p{color:var(--ok)}
 .overlay.lost #ov-text p{color:var(--bad)}
 .overlay.emergency{background:#5A0E0A}
+.btn-emergency{position:fixed;right:24px;bottom:24px;z-index:20;min-width:180px;min-height:72px;padding:0 28px;border:4px solid #FFD34D;border-radius:999px;background:#C8102E;color:#fff;font:700 24px/1 var(--display, Inter, sans-serif);letter-spacing:.02em;box-shadow:0 6px 24px rgba(0,0,0,.45);cursor:pointer}
+.btn-emergency:active{transform:scale(.97)}
+.btn-emergency:focus-visible{outline:4px solid #fff;outline-offset:4px}
 .overlay.paused #ov-text p{color:var(--text)}
 .overlay.emergency #ov-text p{font-size:clamp(36px,5vw,64px);font-weight:700;color:#fff}
 .typing::after{content:"▌";animation:pulse 1s infinite;color:var(--accent)}

@@ -43,6 +43,7 @@ class GameFlow(EventService):
             "access_code": new_access_code(),
             "paused_at": None, "paused_total_s": 0.0, "pause_reason": None,
             "pause_nodes": [], "pending_emergency": None, "emergency_glitch": [],
+            "emergency_by": None,
         })
         self._activate(tw, 1, t)
         tw.save(tw.room)
@@ -74,7 +75,8 @@ class GameFlow(EventService):
                                 "match_id": None, "ended_at": None, "end_at": None,
                                 "access_code": None, "paused_at": None, "paused_total_s": 0.0,
                                 "pause_reason": None, "pending_emergency": None,
-                                "pause_nodes": [], "emergency_glitch": []})
+                                "pause_nodes": [], "emergency_glitch": [],
+                                "emergency_by": None})
         tw.save(tw.room)
         tw.publish_access()
         tw.publish_state(public=True)
@@ -112,6 +114,30 @@ class GameFlow(EventService):
         if tw.room["data"].get("status") == "running":
             self.end_game(tw, "lost", t)
 
+    def on_player_emergency(self, tw, t):
+        """Pulsante di emergenza del display giocatori (FR10)."""
+        team = (tw.room["data"].get("team") or "").strip()
+        return self.declare_emergency(tw, t, team or "giocatori")
+
+    def on_gm_emergency(self, tw, t):
+        """Pulsante di emergenza della dashboard del game master."""
+        return self.declare_emergency(tw, t, "Game master")
+
+    def declare_emergency(self, tw, t, by):
+        """Emergenza dalle interfacce: fine partita immediata e senza ripresa. Le chiusure
+        si aprono e il game master riceve un alert critico con chi l'ha segnalata."""
+        tw.alert("emergency", f"Emergenza segnalata da {by}", level="critical")
+        room = tw.room["data"]
+        for p in tw.puzzles.values():                     # apre tutto ciò che è chiuso (servo)
+            for a in p["profile"].get("actuators", []):
+                if a.get("on_solve") == "unlock":
+                    tw.send_command(a["node_id"], "unlock", a["actuator_id"])
+        if room.get("status") not in ("running", "paused"):
+            return "ignored"
+        room["emergency_by"] = by
+        self.end_game(tw, "emergency", t)
+        return "emergency"
+
     def on_emergency(self, tw, node_id, t):
         room = tw.room["data"]
         status = room.get("status")
@@ -123,7 +149,7 @@ class GameFlow(EventService):
             tw.alert("emergency", f"Pulsante di emergenza premuto (segnalato da {node_id})",
                      level="critical", node=node_id)
             if status in ("running", "paused"):
-                room["pending_emergency"] = None
+                room["emergency_by"] = "pulsante di emergenza della stanza"
                 self.end_game(tw, "emergency", t)
             return "emergency"
         # Un nodo solo: quasi sempre un altro nodo si è spento o si sta riavviando e ha tirato
@@ -255,6 +281,7 @@ class GameFlow(EventService):
 
     def end_game(self, tw, result, t):
         room = tw.room["data"]
+        room["pending_emergency"] = None   # a partita finita nessuna verifica in sospeso
         if room.get("status") == "paused" and room.get("paused_at"):
             room["paused_total_s"] = (room.get("paused_total_s") or 0.0) + (t - room["paused_at"])
             room["paused_at"] = None
