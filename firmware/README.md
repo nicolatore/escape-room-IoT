@@ -40,7 +40,7 @@ I tilt switch usano il pull-up interno: dritti chiudono il contatto (LOW), incli
 | Sensore di fiamma (`flame_1`) | AO→A0, VCC→5V | fiamma = valore **sotto** la soglia |
 | Ricevitore IR (`ir_1`) | OUT→D2, VCC→5V | |
 | Hall n. 1 e n. 2 (`hall_1`, `hall_2`) | AO→A1 e A2, VCC→5V | calamita giusta = valore **sopra** la soglia |
-| Joystick (`joystick`) | VRx→A3, VRy→A4, +5V→5V | non toccare la levetta all'accensione: calibra il centro |
+| Joystick (`joystick`) | VRx→A3, VRy→A4, +5V→5V | all'accensione misura il centro (sul Serial: "Joystick, centro: …", circa 512,512); se è sbagliato si corregge da solo dopo 1,5 s di levetta ferma |
 | Bottone B (`btn_b`) | D4 ↔ GND | |
 | LED RGB (`led_rgb`) | blu→D10, rosso→D11 | resistenze da 220 Ω, comune a GND |
 | Luce della stanza (`room_led`) | D5 | LED con resistenza |
@@ -108,8 +108,9 @@ Altre scelte:
    ```
 3. Accendete un nodo: devono comparire `node/N1/status {"online":true,…}` e poi, muovendo i sensori, gli eventi.
 4. **UID dei tag**: E1 usa due tag, già scritti in `edge/config/room_config.json` (`solution.sequence`: prima `2ACCD380`, il blu, poi `B9A16CE5`, il rosso). Se cambiate tag, appoggiateli e copiate lì gli UID che compaiono nel monitor seriale, **senza i due punti** e in maiuscolo.
-5. **Regolazioni**, in cima a `N2.ino`: se il joystick ha le direzioni scambiate (`JOY_INVERT_X`, `JOY_INVERT_Y`), se la calamita abbassa il valore invece di alzarlo (`HALL_INVERT`), se il LED RGB è ad anodo comune (`LED_COMMON_ANODE`). Le soglie invece si cambiano in `sensor_params` del config, senza ricaricare lo sketch.
-6. **Partita di prova**: avviate una partita dall'API del game master e giocatela con i sensori veri.
+5. **Joystick che non va in una direzione**: mettete `JOY_DEBUG true` in cima a `N2.ino` e guardate il Serial Monitor. Ogni 250 ms stampa le letture (`dx=…/soglia`, `dy=…/soglia`) e ogni mossa mandata (`joy mossa up`). Spingendo in su `dy` deve diventare negativo e superare la soglia; se diventa positivo, l'asse è invertito (`JOY_INVERT_Y true`). Sul display, una mossa contro un muro fa lampeggiare di rosso la cella colpita.
+6. **Regolazioni**, in cima a `N2.ino`: se il joystick ha le direzioni scambiate (`JOY_INVERT_X`, `JOY_INVERT_Y`), se la calamita abbassa il valore invece di alzarlo (`HALL_INVERT`), se il LED RGB è ad anodo comune (`LED_COMMON_ANODE`). Le soglie invece si cambiano in `sensor_params` del config, senza ricaricare lo sketch.
+7. **Partita di prova**: avviate una partita dall'API del game master e giocatela con i sensori veri.
 
 ## Da verificare sulla scheda
 

@@ -165,30 +165,80 @@ void updateBinary(Binary &b, int reading, uint16_t stableMs) {
 }
 
 // ======================= E6 joystick =======================
+// Il centro si misura all'accensione e poi si corregge da solo quando la levetta
+// è ferma: se all'accensione viene letto male (levetta toccata, prime letture
+// dell'ADC sballate), su e sinistra non si perdono.
+// La soglia è per lato: non supera il 55% della corsa che quel lato ha davvero,
+// così con un centro spostato tutte e quattro le direzioni restano raggiungibili.
 int joyCx = 512, joyCy = 512;
 bool joyArmed = true;   // levetta al centro: la prossima inclinazione è una mossa nuova
 const char *joyHeld = nullptr;        // direzione in cui la levetta è tenuta
 unsigned long joyNext = 0;            // quando ripetere la mossa
 #define JOY_REPEAT_DELAY_MS 350       // prima ripetizione: lascia il tempo di fare una mossa sola
+#define JOY_DEBUG false               // true: stampa sul Serial le letture del joystick
 
 void calibrateJoystick() {
+  for (int i = 0; i < 8; i++) { analogRead(PIN_JOY_X); analogRead(PIN_JOY_Y); delay(2); }  // prime letture scartate
   long sx = 0, sy = 0;
-  for (int i = 0; i < 16; i++) { sx += analogRead(PIN_JOY_X); sy += analogRead(PIN_JOY_Y); delay(5); }
-  joyCx = sx / 16; joyCy = sy / 16;
-  Serial.print(F("Joystick, centro: ")); Serial.print(joyCx); Serial.print(','); Serial.println(joyCy);
+  for (int i = 0; i < 32; i++) { sx += analogRead(PIN_JOY_X); sy += analogRead(PIN_JOY_Y); delay(3); }
+  joyCx = sx / 32; joyCy = sy / 32;
+  Serial.print(F("Joystick, centro: ")); Serial.print(joyCx); Serial.print(','); Serial.print(joyCy);
+  Serial.println(F("  (atteso circa 512,512)"));
+}
+
+// soglia del lato verso cui va la lettura (dev > 0: verso 1023, dev < 0: verso 0)
+int joySideThr(int center, int dev) {
+  int room = dev > 0 ? 1023 - center : center;
+  int thr = room * 55 / 100;
+  return thr < joyThreshold ? thr : joyThreshold;
+}
+
+// levetta ferma per 1,5 s vicino al centro: il centro diventa quella posizione
+int jwMinX, jwMaxX, jwMinY, jwMaxY;
+unsigned long jwStart = 0;
+void joyRecenter(int rx, int ry, unsigned long t) {
+  if (t - jwStart < 1500) {
+    if (rx < jwMinX) jwMinX = rx; if (rx > jwMaxX) jwMaxX = rx;
+    if (ry < jwMinY) jwMinY = ry; if (ry > jwMaxY) jwMaxY = ry;
+    return;
+  }
+  bool still = jwMaxX - jwMinX < 16 && jwMaxY - jwMinY < 16;
+  int cx = (jwMinX + jwMaxX) / 2, cy = (jwMinY + jwMaxY) / 2;
+  // solo se quella posizione non conta come mossa: una levetta tenuta inclinata non è il centro
+  int ex = cx - joyCx, ey = cy - joyCy;
+  bool noMove = abs(ex) <= joySideThr(joyCx, ex) && abs(ey) <= joySideThr(joyCy, ey);
+  if (still && noMove && (abs(ex) > 12 || abs(ey) > 12)) {
+    joyCx = cx; joyCy = cy;
+    joyArmed = true; joyHeld = nullptr;
+    Serial.print(F("Joystick, centro corretto: ")); Serial.print(joyCx); Serial.print(','); Serial.println(joyCy);
+  }
+  jwMinX = jwMaxX = rx; jwMinY = jwMaxY = ry; jwStart = t;
 }
 
 void updateJoystick() {
-  int dx = analogRead(PIN_JOY_X) - joyCx;
-  int dy = analogRead(PIN_JOY_Y) - joyCy;
+  int rx = analogRead(PIN_JOY_X), ry = analogRead(PIN_JOY_Y);
+  unsigned long t = millis();
+  joyRecenter(rx, ry, t);
+  int dx = rx - joyCx, dy = ry - joyCy;
+  int thrX = joySideThr(joyCx, dx), thrY = joySideThr(joyCy, dy);
+  if (JOY_DEBUG) {
+    static unsigned long lastDbg = 0;
+    if (t - lastDbg > 250) {
+      lastDbg = t;
+      Serial.print(F("joy x=")); Serial.print(rx); Serial.print(F(" y=")); Serial.print(ry);
+      Serial.print(F(" dx=")); Serial.print(dx); Serial.print('/'); Serial.print(thrX);
+      Serial.print(F(" dy=")); Serial.print(dy); Serial.print('/'); Serial.println(thrY);
+    }
+  }
+  if (abs(dx) < thrX / 2 && abs(dy) < thrY / 2) { joyArmed = true; joyHeld = nullptr; return; }
   if (JOY_INVERT_X) dx = -dx;
   if (JOY_INVERT_Y) dy = -dy;
-  if (abs(dx) < joyThreshold / 2 && abs(dy) < joyThreshold / 2) { joyArmed = true; joyHeld = nullptr; return; }
+  // asse più inclinato, in proporzione alla sua soglia
+  long px = (long)abs(dx) * 1000 / thrX, py = (long)abs(dy) * 1000 / thrY;
   const char *move = nullptr;
-  if (abs(dx) >= abs(dy) && abs(dx) > joyThreshold) move = dx > 0 ? "right" : "left";
-  else if (abs(dy) > joyThreshold)                  move = dy < 0 ? "up" : "down";
+  if (px >= py && px > 1000) move = dx > 0 ? "right" : "left";
+  else if (py > 1000)        move = dy < 0 ? "up" : "down";
   if (!move) return;
-  unsigned long t = millis();
   // Una mossa appena la levetta esce dal centro o cambia direzione (si può girare
   // un angolo senza tornare al centro); tenuta ferma, la mossa si ripete.
   bool fresh = joyArmed || !joyHeld || strcmp(move, joyHeld) != 0;
@@ -197,6 +247,7 @@ void updateJoystick() {
   joyArmed = false;
   joyHeld = move;
   joyNext = t + (fresh ? JOY_REPEAT_DELAY_MS : joyRepeatMs);
+  if (JOY_DEBUG) { Serial.print(F("joy mossa ")); Serial.println(move); }
   sendSensor("action", "joystick", String(move), true);
 }
 
