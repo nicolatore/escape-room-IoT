@@ -211,6 +211,8 @@
         label += ` · codice ${(s.input || "").padEnd(s.code_length || 4, "_")}`;
       } else if (cur && s.maze) {
         label += s.maze_left != null ? ` · ${s.maze_left} passi dall'uscita` : "";
+        const ARROW = { up: "su", down: "giù", left: "sinistra", right: "destra" };
+        if (s.maze_last) label += ` · ultima mossa ${ARROW[s.maze_last.dir] || s.maze_last.dir}${s.maze_last.wall ? " (muro)" : ""}`;
       }
       let time = "–";
       if (p.status === "solved" && p.activated_at && p.solved_at) time = fmt(p.solved_at - p.activated_at);

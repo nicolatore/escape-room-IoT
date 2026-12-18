@@ -250,6 +250,7 @@ class EscapeRoomTwin(DigitalTwin):
                 state["maze"] = list(rows)
                 state["maze_pos"] = list(pos)
                 state["maze_visited"] = list(pd.get("visited", []))
+                state["maze_last"] = pd.get("last_move")  # ultima mossa ricevuta, anche contro un muro
                 state["maze_left"] = maze_distances(rows, maze_find(rows, "E")).get(pos)  # per il GM
         return state
 

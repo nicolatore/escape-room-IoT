@@ -26,6 +26,7 @@ schemas:
       buffer: List[str]        # tag (E1) o cifre (E4)
       pos: List                # E6: [x, y] della sonda ([] = sulla S)
       visited: List            # E6: celle già attraversate (y * larghezza + x)
+      last_move: Dict          # E6: ultima mossa {dir, wall, t}
       last_press: Dict         # E7: sensor_id -> istante di arrivo
       errors: List             # finestra FR9 (istanti)
       activated_at: float

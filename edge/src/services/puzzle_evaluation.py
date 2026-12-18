@@ -79,7 +79,11 @@ class PuzzleEvaluation(EventService):
         x, y = maze_position(p)
         nx, ny = x + d[0], y + d[1]
         if not (0 <= ny < len(rows) and 0 <= nx < len(rows[ny])) or rows[ny][nx] == "#":
-            return "waiting"  # muro
+            # muro: la sonda resta ferma, ma il display lo fa vedere (e il GM vede la mossa)
+            pd["last_move"] = {"dir": str(value), "wall": True, "t": t}
+            tw.publish_state()
+            return "waiting"
+        pd["last_move"] = {"dir": str(value), "wall": False, "t": t}
         pd["pos"] = [nx, ny]
         visited = pd.setdefault("visited", [])
         idx = ny * len(rows[0]) + nx
