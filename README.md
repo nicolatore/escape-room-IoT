@@ -104,6 +104,7 @@ Il pulsante di emergenza è letto da tutti e due i nodi sulla stessa linea, e un
 
 - arriva anche dall'altro nodo → emergenza vera, fine partita;
 - l'altro nodo va offline → era spento: emergenza annullata (alert `emergency_cancelled`); quando torna, il nodo che l'aveva segnalata riceve `reset` e lo stato dei suoi attuatori, e la partita riprende;
+- l'altro nodo si ricollega (pubblica di nuovo `online`) → si è riavviato, anche se il broker non ha fatto in tempo a darlo offline: stesso caso di sopra. A ogni `online`, anche senza un `offline` prima, l'edge rimanda al nodo lo stato degli attuatori;
 - nessuna delle due entro 15 s (`EMERGENCY_CONFIRM_S`) → emergenza vera.
 
 I nodi mettono comunque in sicurezza i loro attuatori da soli, subito: la verifica riguarda solo lo stato della partita.

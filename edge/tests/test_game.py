@@ -504,3 +504,37 @@ def test_powered_off_node_is_not_an_emergency(env):
     cmds = env.pub.all("node/N2/cmd")[n:]
     assert cmds[0]["action"] == "reset"          # N2 esce dall'emergenza...
     assert any(c["action"] == "set" and c["value"] == "red" for c in cmds[1:])  # ...e rimette il LED
+
+
+def test_fast_restart_without_offline_is_not_an_emergency(env):
+    # N1 si riavvia in 2-3 s: il broker non fa in tempo a mandare il suo "offline",
+    # ma intanto N2 ha visto la linea del pulsante scendere
+    _online(env, "N1", "N2")
+    env.start()
+    solve_all(env, upto=2)                       # servo aperto (E1), LED rosso (E2)
+    room = env.twin.room["data"]
+    env.ev("N2", "emergency")
+    assert room["status"] == "paused"
+    env.tick(3)
+    n1, n2 = len(env.pub.all("node/N1/cmd")), len(env.pub.all("node/N2/cmd"))
+    _online(env, "N1")                           # N1 di nuovo collegato, senza offline prima
+    assert room["status"] == "running" and room["current"] == 3
+    assert room["pending_emergency"] is None
+    assert any(a["type"] == "emergency_cancelled" for a in env.pub.all("game/alert"))
+    c2 = env.pub.all("node/N2/cmd")[n2:]
+    assert c2[0]["action"] == "reset"
+    assert any(c["action"] == "set" and c["value"] == "red" for c in c2[1:])
+    c1 = env.pub.all("node/N1/cmd")[n1:]
+    assert any(c["action"] == "unlock" and c["target"] == "servo_1" for c in c1)  # servo riaperto
+    for _ in range(40):
+        env.tick(0.5)
+    assert room["status"] == "running"           # nessuna fine partita dopo i 15 s
+
+
+def test_restart_resends_actuators_even_if_never_offline(env):
+    _online(env, "N1", "N2")
+    env.start()
+    solve_all(env, upto=1)
+    n = len(env.pub.all("node/N1/cmd"))
+    _online(env, "N1")
+    assert any(c["action"] == "unlock" for c in env.pub.all("node/N1/cmd")[n:])

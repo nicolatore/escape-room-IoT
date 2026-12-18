@@ -75,11 +75,11 @@ class NodeMonitoring(EventService):
             tw.alert("node_offline", f"{node_id} offline", node=node_id)
             return "offline"
         d["last_seen"] = t
-        if not was_online:
-            # il nodo è tornato: gli rimandiamo lo stato degli attuatori
-            for state in list(d.get("actuator_states", {}).values()):
-                extra = {k: v for k, v in state.items() if k not in ("action", "target")}
-                self.send_command(tw, node_id, state["action"], state["target"], **extra)
+        # il nodo è tornato o si è riavviato (anche senza passare da offline):
+        # gli rimandiamo lo stato degli attuatori, che al riavvio ha perso
+        for state in list(d.get("actuator_states", {}).values()):
+            extra = {k: v for k, v in state.items() if k not in ("action", "target")}
+            self.send_command(tw, node_id, state["action"], state["target"], **extra)
         if battery is not None:
             d["measurements"] = (d.get("measurements", []) +
                                  [{"measure_type": "battery", "value": float(battery), "timestamp": t}])[-50:]
