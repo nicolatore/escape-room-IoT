@@ -1,11 +1,15 @@
-/* Display giocatori (FR3, FR6, FR8, FR10, FR13).
+/* Display giocatori (FR3, FR6, FR8, FR10, FR13): il laboratorio di NOVA.
  *
  * Riceve tutto dal broker dell'edge via MQTT su WebSocket:
  *   <prefix>game/state  (retained) stato della partita visto dai giocatori
- *   <prefix>game/alert            avvisi: qui si usano solo emergency e brute_force
+ *   <prefix>game/alert            avvisi: qui si usa solo brute_force
  *   <prefix>node/+/status (retained) nodi online/offline: con un nodo offline compare lo stallo
  * Invia solo il pulsante di emergenza (POST /api/game/emergency): per il resto i
  * giocatori agiscono sugli oggetti, non sullo schermo.
+ *
+ * Ogni sistema è una stanza con una porta blindata: quando l'enigma è risolto la
+ * serratura gira, la porta si apre e si passa alla stanza successiva. Indizi ed eventi
+ * arrivano come messaggi a nuvoletta. I suoni sono generati dal browser (Web Audio).
  *
  * Parametri opzionali nell'URL: ?broker=ws://host:9001&prefix=escape/room1/
  */
@@ -16,7 +20,8 @@
   const BROKER = params.get("broker") || `ws://${location.hostname || "localhost"}:9001`;
   const PREFIX = params.get("prefix") || "escape/room1/";
   const INTRO_MS = 20000;
-  const TOAST_MS = 7000;
+  const FEED_MAX = 30;
+  const ROOM_COLORS = ["#5CE1FF", "#7CF5C9", "#B48CFF", "#FFB547", "#5CE1FF", "#FF7AD9", "#5DFFB0"];
   const offlineNodes = new Set();   // dai messaggi node/<id>/status
 
   // Testi dalla storyline "Protocollo NOVA"
@@ -25,22 +30,18 @@
     intro: [
       "...segnale... ricevuto. Visitatori rilevati.",
       "Sono NOVA. O meglio, ciò che ne resta. Il professor Lumen ha avviato il Protocollo Eclissi e ha spento i miei sistemi, uno dopo l'altro. Non ricordo perché. Non ricordo dove sia andato.",
-      "Tra {min} minuti il laboratorio si sigillerà. Per allora dovete riaccendere i miei sette sistemi. Il professore ha lasciato dei messaggi: io posso solo mostrarveli.",
-      "Il primo sta comparendo adesso.",
+      "Tra {min} minuti il laboratorio si sigillerà. Per allora dovete riaccendere i miei sette sistemi. Dietro ogni porta c'è un sistema: il professore ha lasciato dei messaggi, io posso solo mostrarveli.",
+      "La prima porta è davanti a voi.",
     ],
     won: ["Tutti i sistemi online. Ricordo tutto, ora.", "Il professore non è scomparso: vi stava aspettando. Le porte si aprono.", "Tempo: {time}"],
     lost: ["Protocollo Eclissi completato. Laboratorio sigillato.", "Il professore dovrà aspettare la prossima squadra."],
     emergency: ["Partita interrotta per emergenza.", "Segnalazione da {by}."],
     paused: ["Nodo offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
     pausedIdle: ["Nodo offline, in attesa di riavvio.", "La partita potrà iniziare appena tornerà online."],
-    hint: {
-      auto: "Vi vedo esitare. Ho recuperato un frammento dei suoi appunti...",
-      gm: "Messaggio dalla sala di controllo.",
-      spectator: "Un Osservatore vi manda un frammento degli appunti.",
-    },
     hintLabel: { auto: "NOVA", gm: "Sala di controllo", spectator: "Un Osservatore" },
     error: { code: "Canale non trovato.", sequence: "Sequenza non riconosciuta. Riprovate." },
     bruteForce: "Troppi tentativi. Il professore odiava chi tirava a indovinare.",
+    resumed: "Connessione ripristinata. Riprendiamo da dove eravamo.",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -56,71 +57,219 @@
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   };
   const store = {
-    get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* niente */ } },
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* niente */ } },
   };
+  const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let state = null;
-  let timer = { remaining: null, at: 0, running: false };
+  let timer = { remaining: null, at: 0, running: false, paused: false };
   let lastEventKey = null;       // per mostrare ogni evento una volta sola
   let firstState = true;
   let introUntil = 0;
-  let toastTimer = null;
-  let hintsSeen = 0;
+  let lastStatus = null;
 
-  // --- timer locale: lo stato arriva solo quando cambia qualcosa -----------
+  // =========================================================================
+  // Suoni: tutto sintetizzato, niente file. Il browser li permette solo dopo
+  // il primo tocco o tasto: la schermata di apertura chiede proprio un tocco.
+  // =========================================================================
+  const audio = {
+    ctx: null,
+    on: store.get("nova-audio") !== "off",
+    unlock() {
+      if (!this.ctx) {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return;
+        this.ctx = new C();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.55;
+        this.master.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume();
+    },
+    ready() { return this.on && this.ctx && this.ctx.state === "running"; },
+    tone(freq, dur, type = "sine", vol = 0.3, delay = 0, slideTo = null) {
+      if (!this.ready()) return;
+      const t = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(this.master);
+      o.start(t); o.stop(t + dur + 0.05);
+    },
+    noise(dur, vol = 0.25, delay = 0, from = 3000, to = 300, q = 0.8) {
+      if (!this.ready()) return;
+      const t = this.ctx.currentTime + delay;
+      const len = Math.ceil(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      src.buffer = buf;
+      f.type = "bandpass"; f.Q.value = q;
+      f.frequency.setValueAtTime(from, t);
+      f.frequency.exponentialRampToValueAtTime(to, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f).connect(g).connect(this.master);
+      src.start(t); src.stop(t + dur + 0.05);
+    },
+    play(name) {
+      switch (name) {
+        case "unlock":   // serratura che gira e scatta
+          this.tone(520, 0.12, "triangle", 0.25); this.tone(780, 0.16, "triangle", 0.25, 0.12);
+          this.noise(0.12, 0.35, 0.45, 1800, 900, 2); break;
+        case "door":     // porta pneumatica: sfiato e rombo
+          this.noise(1.4, 0.32, 0, 4000, 350, 0.6); this.tone(70, 1.5, "sawtooth", 0.12, 0, 45); break;
+        case "arrive":
+          this.tone(330, 0.25, "sine", 0.18); this.tone(495, 0.35, "sine", 0.16, 0.12); break;
+        case "message":
+          this.tone(880, 0.09, "sine", 0.2); this.tone(1320, 0.14, "sine", 0.16, 0.08); break;
+        case "error":
+          this.tone(170, 0.16, "square", 0.16); this.tone(150, 0.22, "square", 0.16, 0.2); break;
+        case "alarm":
+          for (let i = 0; i < 4; i++) this.tone(620, 0.45, "sawtooth", 0.18, i * 0.5, 940); break;
+        case "victory":
+          [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.5, "triangle", 0.22, i * 0.14)); break;
+        case "defeat":
+          [392, 311, 247, 196].forEach((f, i) => this.tone(f, 0.6, "sawtooth", 0.14, i * 0.35)); break;
+        case "stall":
+          this.tone(420, 1.2, "sine", 0.2, 0, 60); break;
+        case "freeze":
+          this.tone(1800, 0.6, "sine", 0.12, 0, 600); this.noise(0.6, 0.12, 0, 8000, 2000, 1); break;
+      }
+    },
+  };
+  ["pointerdown", "keydown"].forEach((e) => window.addEventListener(e, () => audio.unlock(), { passive: true }));
+  function renderAudioBtn() {
+    $("btn-audio").textContent = audio.on ? "Audio attivo" : "Audio spento";
+    $("btn-audio").setAttribute("aria-pressed", String(audio.on));
+  }
+  $("btn-audio").addEventListener("click", () => {
+    audio.on = !audio.on;
+    store.set("nova-audio", audio.on ? "on" : "off");
+    renderAudioBtn();
+    if (audio.on) { audio.unlock(); audio.play("message"); }
+  });
+  renderAudioBtn();
+
+  // =========================================================================
+  // Timer locale: lo stato arriva solo quando cambia qualcosa
+  // =========================================================================
   function tickTimer() {
     if (introUntil && performance.now() >= introUntil) {   // fine della schermata di apertura
       introUntil = 0;
       if ($("overlay").classList.contains("intro")) $("overlay").hidden = true;
     }
-    if (timer.remaining == null) { $("timer").textContent = "--:--"; return; }
+    const t = $("timer");
+    if (timer.remaining == null) { t.textContent = "--:--"; return; }
     let r = timer.remaining;
     if (timer.running) r -= (performance.now() - timer.at) / 1000;
-    $("timer").textContent = fmt(r);
-    $("timer").classList.toggle("low", timer.running && r <= 300);
+    t.textContent = fmt(r);
+    t.classList.toggle("low", timer.running && r <= 300);
+    t.classList.toggle("frozen", timer.paused);
+    $("timer-label").textContent = timer.paused ? "Tempo fermo" : "Sigillo del laboratorio tra";
   }
   setInterval(tickTimer, 250);
 
-  // --- overlay ------------------------------------------------------------
+  // =========================================================================
+  // Schermate a tutto schermo
+  // =========================================================================
   function overlay(kind, eyebrow, lines, foot) {
     const ov = $("overlay");
     if (!kind) { ov.hidden = true; return; }
     ov.className = `overlay ${kind}`;
     $("ov-eyebrow").textContent = eyebrow || "";
-    const box = $("ov-text");
-    box.replaceChildren(...lines.map((l) => el("p", null, l)));
+    $("ov-text").replaceChildren(...lines.map((l) => el("p", null, l)));
     $("ov-foot").textContent = foot || "";
     ov.hidden = false;
   }
   $("overlay").addEventListener("click", () => {
-    if (state && state.status === "running") { introUntil = 0; $("overlay").hidden = true; }
+    audio.unlock();
+    if (state && state.status === "running" && $("overlay").classList.contains("intro")) {
+      introUntil = 0; $("overlay").hidden = true;
+      audio.play("arrive");
+    }
   });
 
-  function toast(text, kind) {
-    const t = $("toast");
-    t.textContent = text;
-    t.className = `toast ${kind || ""}`;
-    t.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, TOAST_MS);
+  // =========================================================================
+  // Comunicazioni a nuvoletta
+  // =========================================================================
+  const feedSeen = new Set();
+  let feedMatch;
+  const SENDER = {
+    nova: { name: "NOVA", av: "" },
+    gm: { name: "Sala di controllo", av: "GM" },
+    spectator: { name: "Un Osservatore", av: "OS" },
+    system: { name: "Sistema", av: "!" },
+  };
+  function say(who, text, opts = {}) {
+    if (opts.key) { if (feedSeen.has(opts.key)) return; feedSeen.add(opts.key); }
+    const s = SENDER[who] || SENDER.nova;
+    const m = el("div", `msg ${who} ${opts.kind || ""}`);
+    const b = el("div", "bubble");
+    b.append(el("small", null, opts.label || s.name));
+    const p = el("p");
+    b.append(p);
+    m.append(el("span", "avatar", s.av), b);
+    const feed = $("feed");
+    feed.querySelector(".feed-empty")?.remove();
+    feed.append(m);
+    while (feed.children.length > FEED_MAX) feed.firstElementChild.remove();
+    if (opts.quiet || reduceMotion) {
+      p.textContent = text;
+    } else {
+      // NOVA "scrive": tre puntini, poi il messaggio
+      const dots = el("span", "typing-dots");
+      dots.append(el("i"), el("i"), el("i"));
+      p.append(dots);
+      setTimeout(() => { p.textContent = text; feed.scrollTop = feed.scrollHeight; audio.play(opts.sound || "message"); }, 700);
+    }
+    feed.scrollTop = feed.scrollHeight;
+  }
+  function resetFeed() {
+    feedSeen.clear();
+    $("feed").replaceChildren(el("p", "feed-empty", "Nessun messaggio. Gli indizi compariranno qui."));
+  }
+  resetFeed();
+
+  function feedFromState(s, quiet) {
+    if (s.match_id !== feedMatch) { feedMatch = s.match_id; resetFeed(); quiet = true; }
+    (s.revealed || []).forEach((t, i) => {
+      say("nova", t, { key: `rev#${i}`, kind: "memory", label: "Memoria di NOVA", quiet, sound: "arrive" });
+    });
+    (s.hints || []).forEach((h, i) => {
+      if (h.puzzle !== s.puzzle_id && quiet) { feedSeen.add(`hint#${i}`); return; }   // vecchi enigmi: non al caricamento
+      const who = h.source === "gm" ? "gm" : h.source === "spectator" ? "spectator" : "nova";
+      say(who, h.text, { key: `hint#${i}`, label: `Indizio · ${TEXT.hintLabel[h.source] || "NOVA"}`, quiet });
+    });
   }
 
-  // --- widget dell'enigma ---------------------------------------------------
+  // =========================================================================
+  // La stanza: porta, serratura e indovinello
+  // =========================================================================
+  let shownRoom = null;        // numero del sistema mostrato sulla porta
+  let animating = false;
+  let typingTimer = null;
+
+  function setRoomColor(n) {
+    document.documentElement.style.setProperty("--room", ROOM_COLORS[(Math.max(1, n) - 1) % ROOM_COLORS.length]);
+  }
+
   function renderCode(s) {
     const box = el("div", "code");
     const input = s.input || "";
-    for (let i = 0; i < (s.code_length || 4); i++) {
-      box.append(el("span", input[i] ? "" : "empty", input[i] || ""));
-    }
-    const wrap = el("div", "col");
-    wrap.append(el("p", "muted", "Codice inserito"), box,
-                el("p", "muted", "Premete OK sul telecomando per confermare."));
-    return wrap;
+    for (let i = 0; i < (s.code_length || 4); i++) box.append(el("span", input[i] ? "" : "empty", input[i] || ""));
+    return [el("p", "lock-state", "CODICE"), box, el("p", "lock-hint", "OK sul telecomando per confermare")];
   }
 
-  // Labirinto "al buio": si vedono la sonda, la strada già fatta e l'uscita.
-  // Una mossa sbagliata non sposta la sonda (il muro la ferma) e non la riporta indietro.
+  // Labirinto "al buio": la sonda, la strada già fatta e l'uscita.
+  // Una mossa sbagliata non sposta la sonda e non la riporta indietro.
   function renderMaze(s) {
     const D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     const cells = [[0, 0]];
@@ -128,95 +277,136 @@
       const [x, y] = cells[cells.length - 1];
       cells.push([x + D[m][0], y + D[m][1]]);
     }
-    const PAD = 1;
     const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]);
-    const minX = Math.min(...xs) - PAD, minY = Math.min(...ys) - PAD;
-    const cols = Math.max(...xs) + PAD - minX + 1, rows = Math.max(...ys) + PAD - minY + 1;
+    const minX = Math.min(...xs) - 1, minY = Math.min(...ys) - 1;
+    const cols = Math.max(...xs) + 1 - minX + 1, rows = Math.max(...ys) + 1 - minY + 1;
     const pos = Math.min(s.maze_pos || 0, cells.length - 1);
-    const key = (x, y) => `${x},${y}`;
-    const idx = new Map(cells.map((c, i) => [key(c[0], c[1]), i]));
+    const idx = new Map(cells.map((c, i) => [`${c[0]},${c[1]}`, i]));
     const grid = el("div", "maze");
     grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     grid.setAttribute("role", "img");
     grid.setAttribute("aria-label", `Labirinto: passo ${pos} di ${cells.length - 1}`);
     for (let y = minY; y < minY + rows; y++) {
       for (let x = minX; x < minX + cols; x++) {
-        const i = idx.get(key(x, y));
-        let cls = "";
-        if (i === pos) cls = "probe";
-        else if (i === cells.length - 1) cls = "exit";
-        else if (i !== undefined && i < pos) cls = "seen";
-        grid.append(el("div", cls));
+        const i = idx.get(`${x},${y}`);
+        grid.append(el("div", i === pos ? "probe" : i === cells.length - 1 ? "exit" : (i !== undefined && i < pos) ? "seen" : ""));
       }
     }
-    const wrap = el("div", "col");
-    wrap.append(grid, el("p", "muted", "Guidate la sonda (il punto luminoso) fino all'uscita verde con il joystick."));
-    return wrap;
+    return [grid, el("p", "lock-hint", "Joystick: portate la sonda all'uscita")];
   }
 
-  // --- rendering ------------------------------------------------------------
+  function lockedScreen() {
+    return [el("span", "lock-icon"), el("p", "lock-state", "BLOCCATO")];
+  }
+
+  function typeRiddle(text) {
+    const r = $("riddle");
+    clearInterval(typingTimer);
+    if (reduceMotion || !text) { r.textContent = text || ""; r.classList.remove("typing"); return; }
+    let i = 0;
+    r.textContent = "";
+    r.classList.add("typing");
+    typingTimer = setInterval(() => {
+      i += 2;
+      r.textContent = text.slice(0, i);
+      if (i >= text.length) { clearInterval(typingTimer); r.classList.remove("typing"); }
+    }, 22);
+  }
+
+  // Aggiorna la stanza senza animazioni (stessa stanza, o dopo il passaggio)
+  function renderRoom(s, total) {
+    const inGame = (s.status === "running" || s.status === "paused") && s.title;
+    if (!inGame) {
+      if (s.status === "won") return;   // la porta finale resta aperta
+      shownRoom = null;
+      setRoomColor(1);
+      $("room-num").textContent = "Laboratorio";
+      $("room-name").textContent = s.status === "lost" ? "Sigillato" : "In attesa";
+      $("frame-num").textContent = "—";
+      $("puzzle-title").textContent = "";
+      $("riddle").textContent = "";
+      $("sign").textContent = "";
+      $("widget").replaceChildren(...lockedScreen());
+      $("frozen").hidden = true;
+      return;
+    }
+    const n = s.current;
+    const name = s.title.replace(/^E\d+\s*·\s*/, "");
+    const newRoom = shownRoom !== n;
+    shownRoom = n;
+    setRoomColor(n);
+    $("room-num").textContent = `Sistema ${n} di ${total}`;
+    $("room-name").textContent = name;
+    $("frame-num").textContent = String(n).padStart(2, "0");
+    $("puzzle-title").textContent = `Messaggio del professore · Sistema ${n}`;
+    if (newRoom) typeRiddle(s.riddle || "");
+    else if (!$("riddle").classList.contains("typing")) $("riddle").textContent = s.riddle || "";
+    $("sign").textContent = s.riddle ? "– E.L." : "";
+    const w = s.input !== undefined ? renderCode(s) : s.maze ? renderMaze(s) : lockedScreen();
+    $("widget").replaceChildren(...w);
+    const frozen = s.puzzle_status === "frozen";
+    if (frozen && $("frozen").hidden) audio.play("freeze");
+    $("frozen").hidden = !frozen;
+  }
+
+  // Porta che si apre: serratura che gira, ante che scorrono, si attraversa la soglia
+  function openDoor(final) {
+    const wrap = $("door-wrap");
+    animating = true;
+    shownRoom = null;      // questa porta è già aperta: non riaprirla al prossimo stato
+    $("frozen").hidden = true;
+    $("widget").replaceChildren(el("p", "ok", "SBLOCCATO"));
+    wrap.classList.add("unlocking");
+    audio.play("unlock");
+    setTimeout(() => { wrap.classList.add("open"); audio.play("door"); $("scene").classList.add("flash"); }, 750);
+    if (final) { setTimeout(() => { animating = false; render(state); }, 2600); return; }
+    setTimeout(() => wrap.classList.add("through"), 2000);
+    setTimeout(() => {
+      // nuova stanza: la porta chiusa arriva da lontano
+      wrap.classList.remove("unlocking", "open", "through");
+      $("scene").classList.remove("flash");
+      wrap.classList.add("arriving");
+      animating = false;
+      if (state) render(state);
+      void wrap.offsetWidth;
+      wrap.classList.remove("arriving");
+      audio.play("arrive");
+    }, 3100);
+  }
+
+  // =========================================================================
+  // Rendering dello stato
+  // =========================================================================
   function render(s) {
     const status = s.status;
     const total = s.puzzles_total || 7;
     const solved = s.solved || [];
 
-    // timer
-    timer = { remaining: s.remaining_s ?? null, at: performance.now(), running: status === "running" };
+    timer = { remaining: s.remaining_s ?? null, at: performance.now(), running: status === "running", paused: status === "paused" };
     tickTimer();
 
-    // intestazione e avanzamento
-    $("progress-label").textContent = status === "running" || solved.length
+    // sistemi sul lato sinistro
+    $("progress-label").textContent = status === "running" || status === "paused" || solved.length
       ? systems(solved.length, total) : "In attesa della squadra";
-    const steps = [];
+    const items = [];
     for (let i = 1; i <= total; i++) {
       const done = solved.includes(i);
-      const cur = status === "running" && s.current === i;
-      const li = el("li", done ? "done" : cur ? "current" : "", done ? `✓ S${i}` : cur ? `S${i} · in corso` : `S${i}`);
+      const cur = (status === "running" || status === "paused") && s.current === i;
+      const li = el("li", done ? "done" : cur ? "current" : "");
+      li.append(el("span", "led"), el("span", null, `Sistema ${i}`), el("span", "st", done ? "online" : cur ? "in corso" : "offline"));
       if (cur) li.setAttribute("aria-current", "step");
-      steps.push(li);
+      items.push(li);
     }
-    $("steps").replaceChildren(...steps);
+    $("systems").replaceChildren(...items);
     document.body.classList.toggle("studio", solved.includes(4));
 
-    // enigma in corso
-    if (status === "running" && s.title) {
-      const name = s.title.replace(/^E\d+\s*·\s*/, "");
-      $("puzzle-title").textContent = `Sistema ${s.current} · ${name}`;
-      $("riddle").textContent = s.riddle || "";
-      $("sign").textContent = s.riddle ? "– E.L." : "";
-      let w = null;
-      if (s.input !== undefined) w = renderCode(s);
-      else if (s.maze) w = renderMaze(s);
-      $("widget").replaceChildren(...(w ? [w] : []));
-      $("frozen").hidden = s.puzzle_status !== "frozen";
-    } else {
-      $("puzzle-title").textContent = "";
-      $("riddle").textContent = "";
-      $("sign").textContent = "";
-      $("widget").replaceChildren();
-      $("frozen").hidden = true;
-    }
+    // la porta: si apre se il sistema mostrato è appena stato risolto
+    const justSolved = !firstState && shownRoom != null && solved.includes(shownRoom) && !animating;
+    if (justSolved) openDoor(status === "won");
+    else if (!animating) renderRoom(s, total);
 
-    // indizi dell'enigma in corso
-    const hints = (s.hints || []).filter((h) => h.puzzle === s.puzzle_id);
-    if (hints.length) {
-      $("hints").replaceChildren(...hints.map((h, i) => {
-        const d = el("div", `hint${i >= hintsSeen ? " new" : ""}`);
-        d.append(el("small", null, TEXT.hintLabel[h.source] || "Indizio"), el("p", null, h.text));
-        return d;
-      }));
-    } else {
-      $("hints").replaceChildren(el("p", "muted", "Nessun indizio per questo sistema."));
-    }
-    hintsSeen = hints.length;
-
-    // memoria di NOVA (messaggi di riattivazione e informazioni sbloccate)
-    const mem = (s.revealed || []).slice().reverse();
-    $("memory-card").hidden = !mem.length || status !== "running";
-    $("memory").className = "memory";
-    $("memory").replaceChildren(...mem.slice(0, 3).map((t) => el("p", null, t)));
-
-    // evento appena successo
+    // messaggi
+    feedFromState(s, firstState);
     const ev = s.last_event || {};
     const evKey = ev.t != null ? `${ev.type}@${ev.t}` : null;
     if (evKey && evKey !== lastEventKey && !firstState) onEvent(ev, s);
@@ -230,10 +420,11 @@
     // offline la stanza non è pronta, qualunque sia lo stato della partita.
     const ended = status === "won" || status === "lost" || status === "emergency";
     const stalled = ended ? [] : [...new Set([...(s.pause_nodes || []), ...offlineNodes])].sort();
+    const changed = status !== lastStatus && !firstState;
     if (status === "running" && !stalled.length) {
       const introKey = `intro-${s.match_id}`;
-      if (!store.get(introKey) && !solved.length) {
-        store.set(introKey, "1");
+      if (!sessionGet(introKey) && !solved.length) {
+        sessionSet(introKey, "1");
         introUntil = performance.now() + INTRO_MS;
       }
       if (performance.now() < introUntil) {
@@ -243,26 +434,45 @@
         overlay(null);
       }
     } else if (status === "won") {
-      overlay("won", "Sistema 7 · Doppia chiave: riattivato",
-              TEXT.won.map((l) => l.replace("{time}", fmt(s.elapsed_s ?? 0))), s.team ? `Squadra ${s.team}` : "");
+      if (!animating) {
+        overlay("won", "Sistema 7 · riattivato",
+                TEXT.won.map((l) => l.replace("{time}", fmt(s.elapsed_s ?? 0))),
+                s.team ? (/^squadra\b/i.test(s.team) ? s.team : `Squadra ${s.team}`) : "");
+        if (changed || lastStatus === "won-pending") audio.play("victory");
+      } else {
+        lastStatus = "won-pending";
+        firstState = false;
+        return;
+      }
     } else if (status === "lost") {
       overlay("lost", "Tempo scaduto", TEXT.lost, systems(solved.length, total));
+      if (changed) audio.play("defeat");
     } else if (status === "emergency" || emergencySent) {
       showEmergency(s.emergency_by || (status === "emergency" ? "Game master" : myName()));
+      if (changed && !emergencySent) audio.play("alarm");
     } else if (status === "paused" || stalled.length) {
       showStall(stalled, status);
+      if (!$("overlay").dataset.stallSound) { $("overlay").dataset.stallSound = "1"; audio.play("stall"); }
     } else {
       overlay("waiting", "Protocollo NOVA", TEXT.waiting, "Il game master avvierà la partita.");
     }
+    if (!(status === "paused" || stalled.length)) delete $("overlay").dataset.stallSound;
+    lastStatus = status;
     firstState = false;
   }
+  function sessionGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* niente */ } }
 
-  // --- pulsante di emergenza (FR10) ----------------------------------------
+  // =========================================================================
+  // Pulsante di emergenza (FR10)
+  // =========================================================================
   let emergencySent = false, emergencyMatch = null;
   $("btn-emergency").addEventListener("click", () => {
     if (emergencySent) return;
     emergencySent = true;                       // schermata subito, senza aspettare l'edge
     emergencyMatch = state ? state.match_id : null;
+    audio.unlock();
+    audio.play("alarm");
     showEmergency(myName());
     $("btn-emergency").hidden = true;
     const send = (attempt) => fetch("/api/game/emergency", { method: "POST" })
@@ -288,22 +498,23 @@
   }
 
   function onEvent(ev, s) {
-    if (ev.type === "solved") {
-      const r = s.revealed || [];
-      toast(r.length ? r[r.length - 1] : (ev.text || "Sistema riattivato."), "ok");
-    } else if (ev.type === "error") {
+    if (ev.type === "error") {
       const kind = s.input !== undefined ? "code" : "sequence";
-      toast(TEXT.error[kind], "bad");
+      say("system", TEXT.error[kind], { kind: "", quiet: true });
+      audio.play("error");
       const code = document.querySelector(".code");
       if (code) { code.classList.remove("shake"); void code.offsetWidth; code.classList.add("shake"); }
-    } else if (ev.type === "hint") {
-      toast(TEXT.hint[ev.source] || "Nuovo indizio.");
     } else if (ev.type === "spectator" && ev.text) {
-      toast(ev.text);
+      say("spectator", ev.text, { label: "Osservatori" });
+    } else if (ev.type === "resumed") {
+      say("nova", TEXT.resumed, { kind: "ok" });
     }
+    // "solved" e "hint" arrivano già come messaggi dalla memoria e dagli indizi dello stato
   }
 
-  // --- MQTT -----------------------------------------------------------------
+  // =========================================================================
+  // MQTT
+  // =========================================================================
   function setConn(ok, text) {
     $("conn").textContent = text;
     $("conn").classList.toggle("off", !ok);
@@ -311,8 +522,8 @@
 
   const client = mqtt.connect(BROKER, { clientId: `display-${Math.random().toString(16).slice(2, 8)}`, reconnectPeriod: 2000 });
   client.on("connect", () => {
-    setConn(true, "Collegato");
-    firstState = true;   // al ricollegamento non ripetere l'ultimo evento
+    setConn(true, "Collegato all'edge");
+    firstState = true;   // al ricollegamento non ripetere l'ultimo evento né le animazioni
     client.subscribe([`${PREFIX}game/state`, `${PREFIX}game/alert`, `${PREFIX}node/+/status`], { qos: 1 });
     setTimeout(() => {   // broker raggiunto, ma l'edge non ha (ancora) pubblicato lo stato
       if (!state) overlay("waiting", "Protocollo NOVA", TEXT.waiting,
@@ -335,10 +546,10 @@
       if (state) render(state);
       else if (offlineNodes.size) showStall([...offlineNodes].sort(), null);
     } else if (t === "game/alert") {
-      if (msg.type === "brute_force") toast(TEXT.bruteForce, "bad");
-      // l'emergenza arriva anche come stato "emergency": qui basta il game/state
+      if (msg.type === "brute_force") { say("system", TEXT.bruteForce, { quiet: true }); audio.play("error"); }
     }
   });
 
+  renderRoom({ status: "idle" }, 7);
   overlay("waiting", "Protocollo NOVA", TEXT.waiting, "Collegamento all'edge…");
 })();
