@@ -28,6 +28,7 @@
     won: ["Tutti i sistemi online. Ricordo tutto, ora.", "Il professore non è scomparso: vi stava aspettando. Le porte si aprono.", "Tempo: {time}"],
     lost: ["Protocollo Eclissi completato. Laboratorio sigillato.", "Il professore dovrà aspettare la prossima squadra."],
     emergency: ["PARTITA INTERROTTA.", "Porte aperte. Uscite con calma."],
+    paused: ["Ho perso il contatto con una parte del laboratorio.", "Il tempo è fermo: riprendiamo esattamente da qui appena torna."],
     hint: {
       auto: "Vi vedo esitare. Ho recuperato un frammento dei suoi appunti...",
       gm: "Messaggio dalla sala di controllo.",
@@ -237,6 +238,8 @@
       overlay("lost", "Tempo scaduto", TEXT.lost, systems(solved.length, total));
     } else if (status === "emergency") {
       overlay("emergency", "Emergenza", TEXT.emergency, "");
+    } else if (status === "paused") {
+      overlay("paused", "Partita in pausa", TEXT.paused, "Non toccate niente: il game master è avvisato.");
     } else {
       overlay("waiting", "Protocollo NOVA", TEXT.waiting, "Il game master avvierà la partita.");
     }

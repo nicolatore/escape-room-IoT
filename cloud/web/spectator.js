@@ -16,6 +16,7 @@
     won: "La squadra ha riattivato tutti i sistemi di NOVA. Partita vinta!",
     lost: "Tempo scaduto: il laboratorio è stato sigillato.",
     emergency: "Partita interrotta dal pulsante di emergenza.",
+    paused: "Partita in pausa: un dispositivo della stanza si è disconnesso. Riprende da dove si era fermata.",
     idle: "Nessuna partita in corso. Aspetta che il game master avvii la prossima.",
     unconfigured: "La stanza non è ancora pronta.",
     unknown: "In attesa della stanza…",
@@ -49,7 +50,7 @@
     const solved = v.solved || [];
 
     $("live-badge").classList.toggle("on", running);
-    $("live-text").textContent = running ? "In diretta" : "Non in onda";
+    $("live-text").textContent = running ? "In diretta" : v.status === "paused" ? "In pausa" : "Non in onda";
     $("match").textContent = v.match_id ? `Partita ${v.match_id}` : "";
     $("progress-label").textContent = `Enigmi risolti: ${solved.length} su ${total}`;
     const bars = $("bars");

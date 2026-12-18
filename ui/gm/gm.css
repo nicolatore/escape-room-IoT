@@ -44,6 +44,7 @@ textarea{resize:vertical}
 
 .badge{padding:4px 12px;border-radius:999px;font-size:14px;font-weight:600;background:var(--offbg);color:var(--off)}
 .badge.running{background:var(--okbg);color:var(--ok)}
+.badge.paused{background:var(--warnbg);color:var(--warn)}
 .badge.won{background:#E5EEFF;color:#1D3F8A}
 .badge.lost{background:var(--warnbg);color:var(--warn)}
 .badge.emergency{background:#B42318;color:#fff}

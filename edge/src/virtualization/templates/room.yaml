@@ -19,7 +19,7 @@ schemas:
       config_version: int
   entity:
     data:
-      status: str              # idle | running | won | lost | emergency
+      status: str              # idle | running | paused | won | lost | emergency
       match_id: str
       team: str
       started_at: float
@@ -31,6 +31,11 @@ schemas:
       revealed: List[str]
       interventions: List[Dict]   # {intervention_id, spectator, type, at}
       last_event: Dict
+      paused_at: float         # inizio della pausa in corso (nodo offline)
+      paused_total_s: float    # tempo passato in pausa, escluso da timer e statistiche
+      pause_reason: str
+      pending_emergency: Dict  # {node, t}: emergenza segnalata da un solo nodo, da confermare
+      emergency_glitch: List[str]  # nodi in emergenza per un nodo spento, da ripristinare
   validations:
     mandatory_fields:
       root: [_id, type]
@@ -39,7 +44,7 @@ schemas:
     type_constraints:
       status:
         type: str
-        enum: [idle, running, won, lost, emergency]
+        enum: [idle, running, paused, won, lost, emergency]
       current:
         type: int
         min: 0

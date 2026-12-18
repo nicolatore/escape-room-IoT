@@ -96,6 +96,18 @@ Tutte con header `Authorization: Bearer <token>`.
 | POST | `/api/game/config` | Carica un nuovo `room_config.json` (solo a stanza ferma) |
 | GET | `/api/game/state` | Stato completo per la dashboard |
 
+## Nodo offline: pausa e ripresa
+
+Se un nodo va offline (lo dice il suo *last will* su `node/<id>/status`) la partita passa allo stato `paused`: il timer si ferma, gli eventi dei nodi non risolvono enigmi (gli stati dei sensori si registrano comunque) e spettatori e game master non possono intervenire. Quando tutti i nodi sono di nuovo online la partita torna `running` dallo stesso enigma: la scadenza, l'attivazione dell'enigma (per l'indizio automatico) e un eventuale blocco si spostano in avanti della durata della pausa, che non conta neanche nel tempo totale delle statistiche. Al ritorno l'edge rimanda al nodo lo stato degli attuatori (servo, LED).
+
+Il pulsante di emergenza è letto da tutti e due i nodi sulla stessa linea, e un nodo spento la tira giù: l'altro nodo vedrebbe un'emergenza finta. Per questo un'emergenza segnalata da un solo nodo, con l'altro ancora online, mette la partita in pausa e si conferma così:
+
+- arriva anche dall'altro nodo → emergenza vera, fine partita;
+- l'altro nodo va offline → era spento: emergenza annullata (alert `emergency_cancelled`); quando torna, il nodo che l'aveva segnalata riceve `reset` e lo stato dei suoi attuatori, e la partita riprende;
+- nessuna delle due entro 15 s (`EMERGENCY_CONFIRM_S`) → emergenza vera.
+
+I nodi mettono comunque in sicurezza i loro attuatori da soli, subito: la verifica riguarda solo lo stato della partita.
+
 ## Note per il firmware
 
 - Ogni messaggio su `node/<id>/event` porta un `seq` che cresce di 1; dopo un riavvio riparte da 1 (l'edge lo sa dallo `status` online).
