@@ -162,6 +162,20 @@ class EscapeRoomTwin(DigitalTwin):
         except Exception as e:
             log.error("Scrittura su %s fallita: %s", collection, e)
 
+    def clear_history(self) -> int:
+        """Cancella lo storico delle partite (FR11): i riassunti salvati sull'edge e,
+        tramite il bridge, le statistiche del cloud. La partita in corso non cambia:
+        il suo riassunto arriverà a fine partita come sempre."""
+        try:
+            deleted = self.db.delete_docs("matches")
+        except Exception as e:
+            log.error("Cancellazione dello storico fallita: %s", e)
+            raise GameError("Database dell'edge non raggiungibile: storico non cancellato", 503)
+        # QoS 1: se il cloud è spento il bridge lo tiene in coda, nell'ordine dei riassunti
+        self.publish("game/history/clear", {"t": self.clock.now()}, qos=1)
+        self.log_event({"type": "history_cleared", "deleted": deleted})
+        return deleted
+
     def log_event(self, doc: Dict) -> None:
         self._log("events", doc)
 

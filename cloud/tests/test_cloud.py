@@ -131,3 +131,16 @@ def test_room_online_from_node_status(env):
     assert env.client().get("/api/live").get_json()["room_online"] is False
     env.msg("node/N2/status", {"online": True})
     assert env.client().get("/api/live").get_json()["room_online"] is True
+
+
+def test_clear_history_keeps_open_match(env):
+    env.msg("game/summary", {"match_id": "m-0", "team": "Vecchi", "result": "won", "total_s": 900, "puzzles": []})
+    env.store.join("m-0", "Ugo")
+    start_match(env, match="m-1")
+    env.store.join("m-1", "Ada")
+    assert env.client().get("/api/stats").get_json()["matches"] == 1
+    env.msg("game/history/clear", {"t": 1})
+    stats = env.client().get("/api/stats").get_json()
+    assert stats["matches"] == 0 and stats["leaderboard"] == [] and stats["recent"] == []
+    assert env.store.db.spectators.count_documents({"match_id": "m-0"}) == 0
+    assert env.store.db.spectators.count_documents({"match_id": "m-1"}) == 1

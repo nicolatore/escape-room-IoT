@@ -2,7 +2,7 @@
  *
  * Usa solo le API HTTP dell'edge (/api/game/...), con il token di config/edge.yaml:
  *   GET  /api/game/state   ogni secondo: partita, enigmi, nodi, avvisi, interventi
- *   POST /api/game/start | hint | unlock | reset | config
+ *   POST /api/game/start | hint | unlock | reset | config | stats/clear
  * Gli avvisi nuovi suonano (Web Audio, nessun file).
  */
 (function () {
@@ -306,6 +306,31 @@
     clearTimeout(emergencyArmed); emergencyArmed = null;
     b.textContent = "Emergenza"; b.classList.remove("confirm");
     command("emergency/gm", {}, b);
+  });
+
+  // cancella lo storico delle partite: non si può annullare, quindi seconda pressione entro 4 s
+  let clearArmed = null;
+  $("btn-clear-stats").addEventListener("click", async () => {
+    const b = $("btn-clear-stats"), out = $("stats-result");
+    if (!clearArmed) {
+      b.textContent = "Confermi? Cancella tutto lo storico";
+      b.classList.add("confirm");
+      clearArmed = setTimeout(() => { clearArmed = null; b.textContent = "Clear statistiche"; b.classList.remove("confirm"); }, 4000);
+      return;
+    }
+    clearTimeout(clearArmed); clearArmed = null;
+    b.textContent = "Clear statistiche"; b.classList.remove("confirm");
+    b.disabled = true;
+    try {
+      const r = await api("stats/clear", {});
+      const n = r.deleted === 1 ? "1 partita cancellata" : `${r.deleted} partite cancellate`;
+      out.textContent = `Storico cancellato (${n} sul laptop). Il cloud si svuota appena riceve il comando.`;
+      out.className = "small";
+    } catch (e) {
+      if (e.message !== "401") { out.textContent = e.message; out.className = "small error"; }
+    } finally {
+      b.disabled = false;
+    }
   });
 
   $("cfg").addEventListener("change", async () => {

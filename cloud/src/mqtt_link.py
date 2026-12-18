@@ -1,6 +1,7 @@
 """Collegamento del backend al broker del cloud.
 
-In ingresso (dal bridge dell'edge): game/public, game/access, node/+/status, game/summary.
+In ingresso (dal bridge dell'edge): game/public, game/access, node/+/status, game/summary,
+game/history/clear (il game master cancella lo storico delle partite).
 In uscita (verso l'edge, tramite il bridge): spectator/intervention, già validati.
 """
 import json
@@ -20,6 +21,8 @@ def route(live, store, topic, payload):
         live.set_access(payload)
     elif topic == "game/summary":
         store.save_summary(payload)
+    elif topic == "game/history/clear":
+        store.clear_history(keep_match=live.match_id())
     else:
         parts = topic.split("/")
         if len(parts) == 3 and parts[0] == "node" and parts[2] == "status":
@@ -48,7 +51,7 @@ class MqttLink:
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         log.info("Connesso al broker del cloud (%s)", reason_code)
-        for t in ("game/public", "game/access", "game/summary", "node/+/status"):
+        for t in ("game/public", "game/access", "game/summary", "game/history/clear", "node/+/status"):
             client.subscribe(self.prefix + t, qos=1)
 
     def _on_message(self, client, userdata, message):

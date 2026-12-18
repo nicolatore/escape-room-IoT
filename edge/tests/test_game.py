@@ -590,3 +590,12 @@ def test_emergency_during_stall_ends_game(env):
     assert env.twin.room["data"]["status"] == "emergency"
     _online(env, "N2")
     assert env.twin.room["data"]["status"] == "emergency"
+
+
+def test_clear_history(env):
+    env.start()
+    solve_all(env)
+    assert len(env.db.find_docs("matches")) == 1
+    deleted = env.twin.clear_history()
+    assert deleted == 1 and env.db.find_docs("matches") == []
+    assert env.pub.last("game/history/clear") is not None

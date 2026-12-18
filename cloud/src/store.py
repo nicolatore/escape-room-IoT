@@ -54,6 +54,16 @@ class CloudStore:
         self.db.matches.update_one({"_id": summary["match_id"]},
                                    {"$set": {**summary, "received_at": _now()}}, upsert=True)
 
+    def clear_history(self, keep_match: Optional[str] = None) -> int:
+        """Cancella lo storico delle partite (comando del game master): riassunti,
+        interventi e spettatori. Quelli della partita aperta restano, così chi sta
+        guardando non perde il conto dei suoi interventi."""
+        keep = {"match_id": {"$ne": keep_match}} if keep_match else {}
+        deleted = self.db.matches.delete_many({"_id": {"$ne": keep_match}} if keep_match else {}).deleted_count
+        self.db.interventions.delete_many(keep)
+        self.db.spectators.delete_many(keep)
+        return deleted
+
     def learn_puzzle_name(self, title: Optional[str]) -> None:
         m = TITLE.match(title or "")
         if m:

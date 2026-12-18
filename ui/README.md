@@ -27,6 +27,7 @@ Il display non invia niente: i giocatori agiscono sugli oggetti. Si può puntare
 
 - codice spettatori della partita in corso, da dare a chi segue dalla web app del cloud;
 - avvio partita (con il nome della squadra), reset della stanza (va confermato con una seconda pressione), sblocco dell'enigma attivo, indizio libero;
+- "Clear statistiche": cancella tutto lo storico delle partite, sul laptop e nel cloud (va confermato con una seconda pressione; la partita in corso non viene toccata);
 - tabella degli enigmi con stato, tempo, indizi usati; per E4 il codice digitato, per E6 il passo raggiunto;
 - avvisi con suono (emergenza, tentativi a caso, forzatura, nodo offline, comando non confermato, batteria);
 - stato dei nodi con l'ultimo contatto e i comandi in attesa di conferma, interventi degli spettatori;
