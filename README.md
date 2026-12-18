@@ -96,18 +96,11 @@ Tutte con header `Authorization: Bearer <token>`.
 | POST | `/api/game/config` | Carica un nuovo `room_config.json` (solo a stanza ferma) |
 | GET | `/api/game/state` | Stato completo per la dashboard |
 
-## Nodo offline: pausa e ripresa
+## Nodo offline: stallo e ripresa
 
-Se un nodo va offline (lo dice il suo *last will* su `node/<id>/status`) la partita passa allo stato `paused`: il timer si ferma, gli eventi dei nodi non risolvono enigmi (gli stati dei sensori si registrano comunque) e spettatori e game master non possono intervenire. Quando tutti i nodi sono di nuovo online la partita torna `running` dallo stesso enigma: la scadenza, l'attivazione dell'enigma (per l'indizio automatico) e un eventuale blocco si spostano in avanti della durata della pausa, che non conta neanche nel tempo totale delle statistiche. Al ritorno l'edge rimanda al nodo lo stato degli attuatori (servo, LED).
+Se un nodo va offline la partita passa allo stato `paused` (stallo): il timer si ferma, gli eventi dei nodi non risolvono enigmi (gli stati dei sensori si registrano comunque) e spettatori e game master non possono intervenire. Il display mostra "Nodo N1 offline, in attesa di riavvio". Quando il nodo torna online, anche dopo un riavvio veloce, la partita riprende dallo stesso enigma con lo stesso tempo rimasto: scadenza, attivazione dell'enigma (indizio automatico) ed eventuale blocco si spostano in avanti della durata dello stallo, che non conta nelle statistiche. A ogni `online` l'edge rimanda al nodo lo stato degli attuatori (servo, LED).
 
-Il pulsante di emergenza è letto da tutti e due i nodi sulla stessa linea, e un nodo spento la tira giù: l'altro nodo vedrebbe un'emergenza finta. Per questo un'emergenza segnalata da un solo nodo, con l'altro ancora online, mette la partita in pausa e si conferma così:
-
-- arriva anche dall'altro nodo → emergenza vera, fine partita;
-- l'altro nodo va offline → era spento: emergenza annullata (alert `emergency_cancelled`); quando torna, il nodo che l'aveva segnalata riceve `reset` e lo stato dei suoi attuatori, e la partita riprende;
-- l'altro nodo si ricollega (pubblica di nuovo `online`) → si è riavviato, anche se il broker non ha fatto in tempo a darlo offline: stesso caso di sopra. A ogni `online`, anche senza un `offline` prima, l'edge rimanda al nodo lo stato degli attuatori;
-- nessuna delle due entro 15 s (`EMERGENCY_CONFIRM_S`) → emergenza vera.
-
-I nodi mettono comunque in sicurezza i loro attuatori da soli, subito: la verifica riguarda solo lo stato della partita.
+Un nodo spento tira giù la linea condivisa del pulsante di emergenza, e l'altro nodo segnala `emergency`. Per l'edge un'emergenza segnalata da un solo nodo, con l'altro ancora online, è quindi "l'altro nodo è spento": la partita va subito in stallo, senza aspettare il *last will*. Quando il nodo spento torna, quello che aveva segnalato l'emergenza riceve `reset` e lo stato dei suoi attuatori. Se entro 15 s (`EMERGENCY_CONFIRM_S`) il nodo sospettato non risulta né offline né riavviato, era un disturbo e la partita riprende. L'emergenza vera è quella segnalata da tutti i nodi online.
 
 ## Note per il firmware
 

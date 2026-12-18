@@ -477,14 +477,22 @@ def test_emergency_from_both_nodes_ends_game(env):
     assert env.twin.room["data"]["status"] == "emergency"
 
 
-def test_emergency_unconfirmed_ends_after_timeout(env):
+def test_single_report_is_a_stall_not_an_emergency(env):
+    # N2 vede la linea del pulsante scendere: per l'edge vuol dire "N1 spento"
     _online(env, "N1", "N2")
     env.start()
     env.ev("N2", "emergency")
+    room = env.twin.room["data"]
+    assert room["status"] == "paused"
+    st = env.pub.last("game/state")
+    assert st["pause_nodes"] == ["N1"] and st["pause_reason"] == "N1 offline"
+    assert not any(a["type"] == "emergency" for a in env.pub.all("game/alert"))
+    # N1 resta vivo per 15 s senza riavviarsi: era un disturbo, si riprende e N2 si ripristina
+    n = len(env.pub.all("node/N2/cmd"))
     for _ in range(32):
         env.tick(0.5)
-    assert env.twin.room["data"]["status"] == "emergency"
-
+    assert room["status"] == "running"
+    assert env.pub.all("node/N2/cmd")[n]["action"] == "reset"
 
 def test_powered_off_node_is_not_an_emergency(env):
     _online(env, "N1", "N2")
@@ -520,7 +528,7 @@ def test_fast_restart_without_offline_is_not_an_emergency(env):
     _online(env, "N1")                           # N1 di nuovo collegato, senza offline prima
     assert room["status"] == "running" and room["current"] == 3
     assert room["pending_emergency"] is None
-    assert any(a["type"] == "emergency_cancelled" for a in env.pub.all("game/alert"))
+    assert not any(a["type"] == "emergency" for a in env.pub.all("game/alert"))
     c2 = env.pub.all("node/N2/cmd")[n2:]
     assert c2[0]["action"] == "reset"
     assert any(c["action"] == "set" and c["value"] == "red" for c in c2[1:])

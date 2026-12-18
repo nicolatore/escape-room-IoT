@@ -28,7 +28,7 @@
     won: ["Tutti i sistemi online. Ricordo tutto, ora.", "Il professore non è scomparso: vi stava aspettando. Le porte si aprono.", "Tempo: {time}"],
     lost: ["Protocollo Eclissi completato. Laboratorio sigillato.", "Il professore dovrà aspettare la prossima squadra."],
     emergency: ["PARTITA INTERROTTA.", "Porte aperte. Uscite con calma."],
-    paused: ["Ho perso il contatto con una parte del laboratorio.", "Il tempo è fermo: riprendiamo esattamente da qui appena torna."],
+    paused: ["{nodes} offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
     hint: {
       auto: "Vi vedo esitare. Ho recuperato un frammento dei suoi appunti...",
       gm: "Messaggio dalla sala di controllo.",
@@ -239,7 +239,9 @@
     } else if (status === "emergency") {
       overlay("emergency", "Emergenza", TEXT.emergency, "");
     } else if (status === "paused") {
-      overlay("paused", "Partita in pausa", TEXT.paused, "Non toccate niente: il game master è avvisato.");
+      const nodes = (s.pause_nodes && s.pause_nodes.length) ? s.pause_nodes.map((n) => `Nodo ${n}`).join(" e ") : "Un nodo";
+      overlay("paused", "Partita in stallo", TEXT.paused.map((l) => l.replace("{nodes}", nodes)),
+              "Il tempo è fermo. Non toccate niente: il game master è avvisato.");
     } else {
       overlay("waiting", "Protocollo NOVA", TEXT.waiting, "Il game master avvierà la partita.");
     }
