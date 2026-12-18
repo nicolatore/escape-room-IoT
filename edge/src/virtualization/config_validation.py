@@ -1,8 +1,48 @@
 """Controlli sul file di configurazione della stanza (F15, rombo "JSON valido?")."""
+from collections import deque
 from typing import Dict, List
 
 KINDS = {"sequence", "code", "path", "simultaneous", "states"}
-MOVES = {"up", "down", "left", "right"}
+MOVES = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+
+
+def maze_find(rows: List[str], ch: str):
+    """Coordinate [x, y] della prima cella con il carattere ch."""
+    for y, r in enumerate(rows):
+        x = r.find(ch)
+        if x >= 0:
+            return [x, y]
+    return None
+
+
+def maze_distances(rows: List[str], start) -> Dict[tuple, int]:
+    """Passi minimi da start a ogni cella raggiungibile (visita in ampiezza)."""
+    dist = {tuple(start): 0}
+    q = deque([tuple(start)])
+    while q:
+        x, y = q.popleft()
+        for dx, dy in MOVES.values():
+            n = (x + dx, y + dy)
+            if 0 <= n[1] < len(rows) and 0 <= n[0] < len(rows[n[1]]) and rows[n[1]][n[0]] != "#" and n not in dist:
+                dist[n] = dist[(x, y)] + 1
+                q.append(n)
+    return dist
+
+
+def maze_errors(rows) -> List[str]:
+    """E6: griglia rettangolare di '#' (muro), '.' (corridoio), una 'S' (partenza), una 'E' (uscita)."""
+    if not (isinstance(rows, list) and len(rows) >= 3 and all(isinstance(r, str) for r in rows)):
+        return ["solution.maze deve essere una lista di righe (stringhe)"]
+    errors = []
+    if len({len(r) for r in rows}) != 1:
+        errors.append("le righe di solution.maze devono essere lunghe uguali")
+    if set("".join(rows)) - set("#.SE"):
+        errors.append("solution.maze può contenere solo # . S E")
+    if "".join(rows).count("S") != 1 or "".join(rows).count("E") != 1:
+        errors.append("solution.maze deve avere una sola S e una sola E")
+    if not errors and tuple(maze_find(rows, "E")) not in maze_distances(rows, maze_find(rows, "S")):
+        errors.append("in solution.maze l'uscita E non si raggiunge dalla partenza S")
+    return errors
 
 
 def validate_room_config(cfg: Dict) -> List[str]:
@@ -73,9 +113,7 @@ def validate_room_config(cfg: Dict) -> List[str]:
             if not sol.get("confirm_key"):
                 errors.append(f"{pid}: solution.confirm_key mancante")
         if kind == "path":
-            path = sol.get("path")
-            if not (isinstance(path, list) and path and set(path) <= MOVES):
-                errors.append(f"{pid}: solution.path deve usare solo up, down, left, right")
+            errors.extend(f"{pid}: {e}" for e in maze_errors(sol.get("maze")))
         if kind == "simultaneous" and len(sensors) != 2:
             errors.append(f"{pid}: servono esattamente due bottoni")
         for a in p.get("actuators", []):

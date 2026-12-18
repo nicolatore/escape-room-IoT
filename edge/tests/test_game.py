@@ -10,10 +10,27 @@ from src.application.mqtt_gateway import route
 from src.application.runtime import build_twin
 from src.digital_twin.escape_room import GameError
 from src.services.database_service import DatabaseService
-from src.virtualization.config_validation import validate_room_config
+from src.virtualization.config_validation import MOVES, maze_distances, maze_find, validate_room_config
 from src.virtualization.digital_replica.schema_registry import SchemaRegistry
 
 CONFIG = os.path.join(os.path.dirname(__file__), "..", "config", "room_config.json")
+
+
+def maze_rows():
+    with open(CONFIG, encoding="utf-8") as f:
+        return next(p for p in json.load(f)["puzzles"] if p["id"] == "E6")["solution"]["maze"]
+
+
+def maze_solution(rows):
+    """Mosse più brevi dalla S alla E: si segue la distanza dall'uscita che scende."""
+    dist = maze_distances(rows, maze_find(rows, "E"))
+    x, y = maze_find(rows, "S")
+    moves = []
+    while dist[(x, y)]:
+        name, (dx, dy) = next((m, d) for m, d in MOVES.items() if dist.get((x + d[0], y + d[1])) == dist[(x, y)] - 1)
+        moves.append(name)
+        x, y = x + dx, y + dy
+    return moves
 
 
 class FakeClock:
@@ -85,9 +102,9 @@ def solve_all(e, upto=7):
         1: lambda: [e.ev("N1", "input", "rfid_1", u) for u in ("2ACCD380", "B9A16CE5")],
         2: lambda: e.ev("N2", "action", "flame_1", 1),
         3: lambda: e.ev("N1", "action", "tilt_1", "down"),
-        4: lambda: [e.ev("N2", "input", "ir_1", k) for k in ("4", "7", "1", "2", "OK")],
+        4: lambda: [e.ev("N2", "input", "ir_1", k) for k in ("1", "8", "8", "3", "OK")],
         5: lambda: (e.ev("N2", "action", "hall_1", 1), e.ev("N2", "action", "hall_2", 1)),
-        6: lambda: [e.ev("N2", "action", "joystick", m) for m in ("up", "up", "right", "right", "down", "right")],
+        6: lambda: [e.ev("N2", "action", "joystick", m) for m in maze_solution(maze_rows())],
         7: lambda: (e.ev("N1", "action", "btn_a", 1), e.clock.advance(0.1), e.ev("N2", "action", "btn_b", 1)),
     }
     for i in range(1, upto + 1):
@@ -122,8 +139,8 @@ def test_full_game_won(env):
     cmds = env.pub.all("node/N1/cmd") + env.pub.all("node/N2/cmd")
     assert any(c["action"] == "unlock" and c["target"] == "servo_1" for c in cmds)
     assert any(c["action"] == "set" and c.get("value") == "red" for c in cmds)
-    # E3 mostra il codice per E4
-    assert "4712" in " ".join(env.pub.last("game/state")["revealed"])
+    # il codice di E4 non compare mai sul display: si ricava dall'indovinello
+    assert "1883" not in json.dumps(env.pub.last("game/state"))
 
 
 def test_public_state_hides_solutions(env):
@@ -192,12 +209,30 @@ def test_simultaneous_window(env):
     assert env.twin.room["data"]["status"] == "won"
 
 
-def test_wrong_move_ignored(env):
+def test_maze_free_moves_and_walls(env):
     env.start()
     solve_all(env, upto=5)
-    env.ev("N2", "action", "joystick", "up")
-    env.ev("N2", "action", "joystick", "left")  # sbagliata: ignorata
-    assert env.twin.puzzles["E6"]["data"]["position"] == 1
+    rows = maze_rows()
+    sx, sy = maze_find(rows, "S")
+    e6 = env.twin.puzzles["E6"]["data"]
+    env.ev("N2", "action", "joystick", "up")      # sopra la S c'è il muro esterno: la sonda resta ferma
+    assert maze_find(rows, "S") == [sx, sy] and not e6.get("pos")
+    env.ev("N2", "action", "joystick", "down")    # libera
+    assert e6["pos"] == [sx, sy + 1]
+    env.ev("N2", "action", "joystick", "up")      # e può tornare indietro: nessun percorso obbligato
+    assert e6["pos"] == [sx, sy]
+    assert env.twin.puzzles["E6"]["data"]["status"] == "active"
+    s = env.pub.last("game/state")
+    assert s["maze_pos"] == [sx, sy] and len(s["maze_visited"]) == 2
+    assert s["maze_left"] == len(maze_solution(rows))
+
+
+def test_maze_config_errors(cfg):
+    e6 = next(p for p in cfg["puzzles"] if p["id"] == "E6")
+    e6["solution"]["maze"] = ["#####", "#S#E#", "#####"]   # uscita chiusa
+    assert any("non si raggiunge" in e for e in validate_room_config(cfg))
+    e6["solution"]["maze"] = ["####", "#S.E#", "####"]
+    assert any("lunghe uguali" in e for e in validate_room_config(cfg))
 
 
 def test_state_puzzle_already_in_place(env):
@@ -335,10 +370,10 @@ def test_display_state_fields(env):
     assert s["puzzle_id"] == "E1" and s["duration_s"] == 3600 and s["puzzles_total"] == 7
     solve_all(env, upto=5)
     s = env.pub.last("game/state")
-    assert s["puzzle_id"] == "E6" and s["maze"] == ["up", "up", "right", "right", "down", "right"]
-    assert s["maze_pos"] == 0
-    env.ev("N2", "action", "joystick", "up")
-    assert env.pub.last("game/state")["maze_pos"] == 1
+    assert s["puzzle_id"] == "E6" and s["maze"] == maze_rows()
+    assert s["maze_pos"] == maze_find(maze_rows(), "S")
+    env.ev("N2", "action", "joystick", "down")
+    assert env.pub.last("game/state")["maze_pos"] == [1, 2]
 
 
 def test_wrong_code_sets_error_event(env):

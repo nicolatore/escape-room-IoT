@@ -1,5 +1,12 @@
 """Servizio Valutazione enigmi: F2 fino al rombo "Esito?" e le condizioni F3-F7."""
 from src.services.event_service import EventService
+from src.virtualization.config_validation import MOVES, maze_find
+
+
+def maze_position(p):
+    """Posizione della sonda di E6: all'inizio è la cella S del labirinto."""
+    pos = p["data"].get("pos")
+    return tuple(pos) if pos else tuple(maze_find(p["profile"]["solution"]["maze"], "S"))
 
 
 class PuzzleEvaluation(EventService):
@@ -61,15 +68,26 @@ class PuzzleEvaluation(EventService):
             return "waiting"
         return "ignored"
 
-    # F5 · E6: percorso con il joystick (la mossa sbagliata è ignorata)
+    # F5 · E6: labirinto con il joystick. La sonda va libera in ogni direzione;
+    # contro un muro resta ferma (nessun errore, nessun ritorno all'inizio).
     def _eval_path(self, tw, p, sensor_id, value, t):
-        path = p["profile"]["solution"]["path"]
-        pos = int(p["data"].get("position", 0))
-        if pos < len(path) and str(value) == path[pos]:
-            p["data"]["position"] = pos + 1
-            if pos + 1 == len(path):
-                return "solved"
-            tw.publish_state()
+        rows = p["profile"]["solution"]["maze"]
+        d = MOVES.get(str(value))
+        if d is None:
+            return "ignored"
+        pd = p["data"]
+        x, y = maze_position(p)
+        nx, ny = x + d[0], y + d[1]
+        if not (0 <= ny < len(rows) and 0 <= nx < len(rows[ny])) or rows[ny][nx] == "#":
+            return "waiting"  # muro
+        pd["pos"] = [nx, ny]
+        visited = pd.setdefault("visited", [])
+        idx = ny * len(rows[0]) + nx
+        if idx not in visited:
+            visited.append(idx)
+        if rows[ny][nx] == "E":
+            return "solved"
+        tw.publish_state()
         return "waiting"
 
     # F6 · E7: due bottoni entro la finestra di simultaneità

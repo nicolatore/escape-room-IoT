@@ -88,7 +88,7 @@ Valori mandati per sensore:
 | `tilt_1` | action | `up` / `down` | quando l'orientamento cambia e resta fermo per 300 ms (`debounce_ms` nel config) |
 | `flame_1`, `hall_1`, `hall_2` | action | `1` / `0` | sui cambi di stato |
 | `ir_1` | input | `0`…`9`, `OK` (tasto PLAY/PAUSE), nomi degli altri tasti | a ogni tasto; il tasto tenuto premuto non ripete |
-| `joystick` | action | `up` / `down` / `left` / `right` | quando la levetta supera la soglia; la mossa dopo richiede il ritorno al centro |
+| `joystick` | action | `up` / `down` / `left` / `right` | quando la levetta supera la soglia o cambia direzione; tenuta inclinata, la mossa si ripete ogni `repeat_ms` (dopo 350 ms) |
 | `btn_a`, `btn_b` | action | `1` | alla pressione |
 
 Altre scelte:

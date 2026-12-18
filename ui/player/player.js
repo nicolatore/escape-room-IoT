@@ -39,7 +39,7 @@
     paused: ["Nodo offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
     pausedIdle: ["Nodo offline, in attesa di riavvio.", "La partita potrà iniziare appena tornerà online."],
     hintLabel: { auto: "NOVA", gm: "Sala di controllo", spectator: "Un Osservatore" },
-    error: { code: "Canale non trovato.", sequence: "Sequenza non riconosciuta. Riprovate." },
+    error: { code: "Porta chiusa: il broker non risponde.", sequence: "Sequenza non riconosciuta. Riprovate." },
     bruteForce: "Troppi tentativi. Il professore odiava chi tirava a indovinare.",
     resumed: "Connessione ripristinata. Riprendiamo da dove eravamo.",
   };
@@ -261,39 +261,152 @@
     document.documentElement.style.setProperty("--room", ROOM_COLORS[(Math.max(1, n) - 1) % ROOM_COLORS.length]);
   }
 
-  function renderCode(s) {
-    const box = el("div", "code");
-    const input = s.input || "";
-    for (let i = 0; i < (s.code_length || 4); i++) box.append(el("span", input[i] ? "" : "empty", input[i] || ""));
-    return [el("p", "lock-state", "CODICE"), box, el("p", "lock-hint", "OK sul telecomando per confermare")];
+  // =========================================================================
+  // E4 ed E6: niente porta. Un pannello a tutta scena con il codice o il labirinto.
+  // =========================================================================
+  let termMode = null;         // "code" | "maze" | null (porta)
+  let termRoom = null;
+
+  function showTerminal(mode, s, n) {
+    const term = $("terminal");
+    if (termMode !== mode || termRoom !== n) {
+      termMode = mode; termRoom = n;
+      term.className = `terminal mode-${mode}`;
+      $("door-wrap").hidden = true;
+      term.hidden = false;
+      $("term-body").replaceChildren();
+      if (mode === "maze") maze.mount($("term-body"));
+      else maze.unmount();
+    }
+    if (mode === "code") renderBigCode(s); else maze.update(s);
   }
 
-  // Labirinto "al buio": la sonda, la strada già fatta e l'uscita.
-  // Una mossa sbagliata non sposta la sonda e non la riporta indietro.
-  function renderMaze(s) {
-    const D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-    const cells = [[0, 0]];
-    for (const m of s.maze || []) {
-      const [x, y] = cells[cells.length - 1];
-      cells.push([x + D[m][0], y + D[m][1]]);
-    }
-    const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]);
-    const minX = Math.min(...xs) - 1, minY = Math.min(...ys) - 1;
-    const cols = Math.max(...xs) + 1 - minX + 1, rows = Math.max(...ys) + 1 - minY + 1;
-    const pos = Math.min(s.maze_pos || 0, cells.length - 1);
-    const idx = new Map(cells.map((c, i) => [`${c[0]},${c[1]}`, i]));
-    const grid = el("div", "maze");
-    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    grid.setAttribute("role", "img");
-    grid.setAttribute("aria-label", `Labirinto: passo ${pos} di ${cells.length - 1}`);
-    for (let y = minY; y < minY + rows; y++) {
-      for (let x = minX; x < minX + cols; x++) {
-        const i = idx.get(`${x},${y}`);
-        grid.append(el("div", i === pos ? "probe" : i === cells.length - 1 ? "exit" : (i !== undefined && i < pos) ? "seen" : ""));
-      }
-    }
-    return [grid, el("p", "lock-hint", "Joystick: portate la sonda all'uscita")];
+  function hideTerminal() {
+    if (termMode === null) return;
+    termMode = null; termRoom = null;
+    maze.unmount();
+    $("terminal").hidden = true;
+    $("terminal").className = "terminal";
+    $("door-wrap").hidden = false;
   }
+
+  // E4: le quattro cifre grandi, riempite mentre si digita sul telecomando
+  function renderBigCode(s) {
+    const len = s.code_length || 4, input = s.input || "";
+    let box = $("term-body").querySelector(".code");
+    if (!box || box.children.length !== len) {
+      box = el("div", "code");
+      box.setAttribute("role", "status");
+      for (let i = 0; i < len; i++) box.append(el("span", "empty"));
+      $("term-body").replaceChildren(box);
+    }
+    [...box.children].forEach((span, i) => {
+      const d = input[i] || "";
+      if (span.textContent !== d) {
+        span.textContent = d;
+        span.classList.remove("pop");
+        if (d) { void span.offsetWidth; span.classList.add("pop"); }
+      }
+      span.classList.toggle("empty", !d);
+      span.classList.toggle("next", !d && i === input.length);
+    });
+    box.setAttribute("aria-label", `Codice: ${input.length} cifre su ${len}`);
+    $("term-title").textContent = "Codice di accesso";
+    $("term-status").textContent = `${input.length} / ${len}`;
+    $("term-hint").textContent = "Digitate le cifre sul telecomando, poi OK per confermare";
+  }
+
+  // E6: labirinto enorme. La sonda si muove libera; i muri la fermano.
+  // Disegnato su canvas: la sonda scivola da una cella all'altra e l'uscita pulsa.
+  const maze = {
+    canvas: null, rows: null, pos: null, from: null, movedAt: 0, visited: new Set(), raf: 0,
+    mount(parent) {
+      this.canvas = el("canvas", "maze-canvas");
+      this.canvas.setAttribute("role", "img");
+      parent.append(this.canvas);
+      this.rows = null; this.pos = null; this.from = null;
+      const loop = () => { this.draw(); this.raf = requestAnimationFrame(loop); };
+      cancelAnimationFrame(this.raf);
+      this.raf = requestAnimationFrame(loop);
+    },
+    unmount() { cancelAnimationFrame(this.raf); this.raf = 0; this.canvas = null; },
+    update(s) {
+      if (!this.canvas || !s.maze) return;
+      this.rows = s.maze;
+      const p = s.maze_pos || [1, 1];
+      if (!this.pos || this.pos[0] !== p[0] || this.pos[1] !== p[1]) {
+        this.from = this.pos ? this.drawnPos() : p;
+        this.pos = p.slice();
+        this.movedAt = performance.now();
+      }
+      this.visited = new Set(s.maze_visited || []);
+      $("term-title").textContent = "Rete interna · labirinto";
+      $("term-status").textContent = `Celle esplorate ${this.visited.size}`;
+      $("term-hint").textContent = "Joystick: guidate la sonda fino all'uscita verde. Tenete la levetta per correre.";
+      this.canvas.setAttribute("aria-label", `Labirinto: sonda in colonna ${p[0]}, riga ${p[1]}`);
+    },
+    drawnPos() {
+      const k = reduceMotion ? 1 : Math.min(1, (performance.now() - this.movedAt) / 120);
+      return [this.from[0] + (this.pos[0] - this.from[0]) * k, this.from[1] + (this.pos[1] - this.from[1]) * k];
+    },
+    draw() {
+      const c = this.canvas, rows = this.rows;
+      if (!c || !rows || !c.clientWidth) return;
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const g = c.getContext("2d");
+      const cols = rows[0].length, nr = rows.length;
+      const cell = Math.floor(Math.min(W / cols, H / nr));
+      const ox = Math.floor((W - cell * cols) / 2), oy = Math.floor((H - cell * nr) / 2);
+      const room = getComputedStyle(document.documentElement).getPropertyValue("--room").trim() || "#5CE1FF";
+      const t = performance.now() / 1000;
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = "#050B16";
+      g.fillRect(ox, oy, cell * cols, cell * nr);
+      // scia: celle già attraversate
+      g.fillStyle = room; g.globalAlpha = 0.16;
+      for (const i of this.visited) g.fillRect(ox + (i % cols) * cell, oy + Math.floor(i / cols) * cell, cell, cell);
+      g.globalAlpha = 1;
+      // muri
+      for (let y = 0; y < nr; y++) {
+        const r = rows[y];
+        for (let x = 0; x < cols; x++) {
+          const ch = r[x];
+          if (ch === "#") {
+            g.fillStyle = "#1A2740";
+            g.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+            g.fillStyle = "#24365A";
+            g.fillRect(ox + x * cell, oy + y * cell, cell, Math.max(1, cell * 0.18));
+          } else if (ch === "E") {
+            const a = 0.55 + 0.45 * Math.sin(t * 4);
+            g.shadowColor = "#5DFFB0"; g.shadowBlur = cell * (0.8 + a);
+            g.fillStyle = `rgba(93,255,176,${0.45 + 0.4 * a})`;
+            g.fillRect(ox + x * cell + 2, oy + y * cell + 2, cell - 4, cell - 4);
+            g.shadowBlur = 0;
+          } else if (ch === "S") {
+            g.strokeStyle = room; g.globalAlpha = 0.5; g.lineWidth = Math.max(1, cell * 0.08);
+            g.strokeRect(ox + x * cell + cell * 0.2, oy + y * cell + cell * 0.2, cell * 0.6, cell * 0.6);
+            g.globalAlpha = 1;
+          }
+        }
+      }
+      // sonda
+      if (this.pos) {
+        const [px, py] = this.drawnPos();
+        const cx = ox + (px + 0.5) * cell, cy = oy + (py + 0.5) * cell;
+        g.shadowColor = room; g.shadowBlur = cell * 1.4;
+        g.fillStyle = room;
+        g.beginPath(); g.arc(cx, cy, cell * 0.36, 0, Math.PI * 2); g.fill();
+        g.shadowBlur = 0;
+        g.fillStyle = "#fff";
+        g.beginPath(); g.arc(cx, cy, cell * 0.14, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = room; g.globalAlpha = 0.35 + 0.25 * Math.sin(t * 6); g.lineWidth = Math.max(1, cell * 0.06);
+        g.beginPath(); g.arc(cx, cy, cell * (0.5 + 0.1 * Math.sin(t * 6)), 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = 1;
+      }
+    },
+  };
 
   function lockedScreen() {
     return [el("span", "lock-icon"), el("p", "lock-state", "BLOCCATO")];
@@ -328,6 +441,7 @@
       $("sign").textContent = "";
       $("widget").replaceChildren(...lockedScreen());
       $("frozen").hidden = true;
+      hideTerminal();
       return;
     }
     const n = s.current;
@@ -342,8 +456,9 @@
     if (newRoom) typeRiddle(s.riddle || "");
     else if (!$("riddle").classList.contains("typing")) $("riddle").textContent = s.riddle || "";
     $("sign").textContent = s.riddle ? "– E.L." : "";
-    const w = s.input !== undefined ? renderCode(s) : s.maze ? renderMaze(s) : lockedScreen();
-    $("widget").replaceChildren(...w);
+    if (s.input !== undefined) showTerminal("code", s, n);
+    else if (s.maze) showTerminal("maze", s, n);
+    else { hideTerminal(); $("widget").replaceChildren(...lockedScreen()); }
     const frozen = s.puzzle_status === "frozen";
     if (frozen && $("frozen").hidden) audio.play("freeze");
     $("frozen").hidden = !frozen;
@@ -351,6 +466,7 @@
 
   // Porta che si apre: serratura che gira, ante che scorrono, si attraversa la soglia
   function openDoor(final) {
+    if (termMode) { openTerminal(final); return; }
     const wrap = $("door-wrap");
     animating = true;
     shownRoom = null;      // questa porta è già aperta: non riaprirla al prossimo stato
@@ -372,6 +488,41 @@
       wrap.classList.remove("arriving");
       audio.play("arrive");
     }, 3100);
+  }
+
+  // E4/E6 risolti: il pannello diventa verde, "accesso consentito", e si passa oltre
+  function openTerminal(final) {
+    const term = $("terminal");
+    animating = true;
+    shownRoom = null;
+    $("frozen").hidden = true;
+    const exit = termMode === "maze" && findExit(maze.rows);
+    if (exit && maze.pos) { maze.from = maze.drawnPos(); maze.pos = exit; maze.movedAt = performance.now(); }
+    term.classList.add("granted");
+    $("term-status").textContent = "Accesso consentito";
+    audio.play("unlock");
+    setTimeout(() => { audio.play("door"); $("scene").classList.add("flash"); }, 750);
+    if (final) { setTimeout(() => { animating = false; render(state); }, 2600); return; }
+    setTimeout(() => term.classList.add("leaving"), 1700);
+    setTimeout(() => {
+      $("scene").classList.remove("flash");
+      hideTerminal();
+      const wrap = $("door-wrap");
+      wrap.classList.add("arriving");
+      animating = false;
+      if (state) render(state);
+      const next = termMode ? $("terminal") : wrap;   // la stanza dopo può essere un altro pannello
+      next.classList.add("arriving");
+      void next.offsetWidth;
+      wrap.classList.remove("arriving");
+      next.classList.remove("arriving");
+      audio.play("arrive");
+    }, 2700);
+  }
+  function findExit(rows) {
+    if (!rows) return null;
+    for (let y = 0; y < rows.length; y++) { const x = rows[y].indexOf("E"); if (x >= 0) return [x, y]; }
+    return null;
   }
 
   // =========================================================================
@@ -503,7 +654,10 @@
       say("system", TEXT.error[kind], { kind: "", quiet: true });
       audio.play("error");
       const code = document.querySelector(".code");
-      if (code) { code.classList.remove("shake"); void code.offsetWidth; code.classList.add("shake"); }
+      if (code) {
+        code.classList.remove("shake"); void code.offsetWidth; code.classList.add("shake");
+        setTimeout(() => code.classList.remove("shake"), 600);
+      }
     } else if (ev.type === "spectator" && ev.text) {
       say("spectator", ev.text, { label: "Osservatori" });
     } else if (ev.type === "resumed") {

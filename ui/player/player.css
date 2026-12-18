@@ -160,24 +160,43 @@ button{font-family:inherit}
 .lamp.a{left:-17px}.lamp.b{right:-17px}
 .door-wrap.unlocking .lamp,.door-wrap.open .lamp{background:var(--ok);box-shadow:0 0 16px var(--ok)}
 
-/* E4: codice sul display della serratura */
-.code{display:flex;gap:6px}
-.code span{width:clamp(30px,2.6vw,44px);height:clamp(40px,3.4vw,58px);border-radius:8px;background:#11233A;
-  display:flex;align-items:center;justify-content:center;font-family:var(--title);font-size:clamp(20px,2vw,30px);font-weight:700;color:var(--room);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--room) 50%,transparent)}
-.code span.empty{background:transparent;box-shadow:inset 0 0 0 2px #2A3B58}
-.code.shake{animation:shake .4s}
-@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+/* E4 ed E6: pannello a tutta scena al posto della porta */
+.terminal{position:relative;z-index:1;width:100%;height:100%;max-width:1400px;display:flex;flex-direction:column;gap:14px;
+  padding:clamp(14px,1.6vw,24px);border-radius:16px;background:linear-gradient(180deg,#07101E,#040913);
+  border:2px solid color-mix(in srgb,var(--room) 55%,var(--line));
+  box-shadow:0 0 0 6px #0B1220,0 0 60px color-mix(in srgb,var(--room) 25%,transparent),inset 0 0 60px rgba(0,0,0,.6);
+  transition:transform .9s cubic-bezier(.6,0,.4,1),opacity .9s,border-color .4s,box-shadow .4s}
+.term-head{display:flex;align-items:center;gap:16px}
+.term-title{font-family:var(--title);font-weight:700;font-size:clamp(14px,1.3vw,20px);letter-spacing:.18em;text-transform:uppercase;color:var(--room)}
+.term-status{margin-left:auto;font-family:var(--title);font-size:clamp(11px,.9vw,14px);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.term-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.term-hint{text-align:center;font-size:clamp(15px,1.2vw,19px);color:var(--muted)}
+.terminal.granted{border-color:var(--ok);box-shadow:0 0 0 6px #0B1220,0 0 80px rgba(93,255,176,.45),inset 0 0 60px rgba(93,255,176,.12)}
+.terminal.granted .term-title,.terminal.granted .term-status{color:var(--ok)}
+.terminal.leaving{transform:translateZ(600px);opacity:0}
+.terminal.arriving{transform:translateZ(-300px);opacity:0;transition:none}
 
-/* E6: labirinto sul display della serratura */
-.maze{display:grid;gap:3px;width:100%}
-.maze div{aspect-ratio:1;border-radius:3px;background:#081221}
-.maze div.seen{background:#1E3352}
-.maze div.exit{background:#0E3A2A;box-shadow:inset 0 0 0 2px var(--ok)}
-.maze div.probe{background:var(--room);box-shadow:0 0 12px var(--room)}
+/* E4: quattro cifre grandi */
+.code{display:flex;gap:clamp(12px,1.6vw,28px)}
+.code span{width:clamp(86px,9vw,170px);aspect-ratio:.74;border-radius:16px;background:#0E1F35;
+  display:flex;align-items:center;justify-content:center;font-family:var(--title);font-size:clamp(64px,7vw,136px);font-weight:900;color:var(--room);
+  text-shadow:0 0 24px color-mix(in srgb,var(--room) 70%,transparent);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--room) 60%,transparent),0 0 30px color-mix(in srgb,var(--room) 20%,transparent)}
+.code span.empty{background:transparent;box-shadow:inset 0 0 0 3px #2A3B58}
+.code span.empty.next{box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--room) 70%,transparent);animation:slot 1.1s ease-in-out infinite}
+.code span.pop{animation:digit .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes slot{50%{box-shadow:inset 0 0 0 3px #2A3B58}}
+@keyframes digit{from{transform:scale(.6);opacity:.2}to{transform:none;opacity:1}}
+.terminal.granted .code span{color:var(--ok);text-shadow:0 0 24px rgba(93,255,176,.7);box-shadow:inset 0 0 0 2px var(--ok),0 0 30px rgba(93,255,176,.35)}
+.code.shake{animation:shake .4s}
+.code.shake span{color:var(--bad);box-shadow:inset 0 0 0 2px var(--bad)}
+@keyframes shake{20%,60%{transform:translateX(-14px)}40%,80%{transform:translateX(14px)}}
+
+/* E6: labirinto a tutta scena, disegnato su canvas */
+.maze-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 
 /* congelamento di uno spettatore */
-.frost{position:absolute;inset:6% 7% 0;border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;
+.frost{position:absolute;z-index:3;inset:26px 26px 8px;border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;
   background:radial-gradient(circle at 50% 40%,rgba(180,230,255,.35),rgba(60,140,200,.55)),
     repeating-linear-gradient(60deg,rgba(255,255,255,.12) 0 2px,transparent 2px 22px);
   backdrop-filter:blur(3px);font-family:var(--title);font-size:clamp(16px,1.6vw,24px);color:#fff;text-shadow:0 2px 10px #036}

@@ -81,6 +81,7 @@ int      flameThreshold   = 500;  // valore analogico SOTTO la soglia = fiamma
 uint16_t flameDebounceMs  = 200;
 int      hallThreshold[2] = {600, 600};
 int      joyThreshold     = 300;  // spostamento dal centro per contare una mossa
+int      joyRepeatMs      = 160;  // levetta tenuta inclinata: una mossa ogni joyRepeatMs (0 = una sola mossa)
 uint16_t btnDebounceMs    = 30;
 
 const uint16_t ANALOG_POLL_MS = 20;
@@ -165,7 +166,10 @@ void updateBinary(Binary &b, int reading, uint16_t stableMs) {
 
 // ======================= E6 joystick =======================
 int joyCx = 512, joyCy = 512;
-bool joyArmed = true;   // la levetta deve tornare al centro prima della mossa successiva
+bool joyArmed = true;   // levetta al centro: la prossima inclinazione è una mossa nuova
+const char *joyHeld = nullptr;        // direzione in cui la levetta è tenuta
+unsigned long joyNext = 0;            // quando ripetere la mossa
+#define JOY_REPEAT_DELAY_MS 350       // prima ripetizione: lascia il tempo di fare una mossa sola
 
 void calibrateJoystick() {
   long sx = 0, sy = 0;
@@ -179,12 +183,21 @@ void updateJoystick() {
   int dy = analogRead(PIN_JOY_Y) - joyCy;
   if (JOY_INVERT_X) dx = -dx;
   if (JOY_INVERT_Y) dy = -dy;
-  if (abs(dx) < joyThreshold / 2 && abs(dy) < joyThreshold / 2) { joyArmed = true; return; }
-  if (!joyArmed) return;
+  if (abs(dx) < joyThreshold / 2 && abs(dy) < joyThreshold / 2) { joyArmed = true; joyHeld = nullptr; return; }
   const char *move = nullptr;
   if (abs(dx) >= abs(dy) && abs(dx) > joyThreshold) move = dx > 0 ? "right" : "left";
   else if (abs(dy) > joyThreshold)                  move = dy < 0 ? "up" : "down";
-  if (move) { joyArmed = false; sendSensor("action", "joystick", String(move), true); }
+  if (!move) return;
+  unsigned long t = millis();
+  // Una mossa appena la levetta esce dal centro o cambia direzione (si può girare
+  // un angolo senza tornare al centro); tenuta ferma, la mossa si ripete.
+  bool fresh = joyArmed || !joyHeld || strcmp(move, joyHeld) != 0;
+  bool repeat = !fresh && joyRepeatMs > 0 && (long)(t - joyNext) >= 0;
+  if (!fresh && !repeat) return;
+  joyArmed = false;
+  joyHeld = move;
+  joyNext = t + (fresh ? JOY_REPEAT_DELAY_MS : joyRepeatMs);
+  sendSensor("action", "joystick", String(move), true);
 }
 
 unsigned long lastAnalog = 0;
@@ -350,6 +363,7 @@ void handleCommand(JsonDocument &cmd) {
     fxStop();
     setRgb("blue");
     joyArmed = true;
+    joyHeld = nullptr;
     sendCurrentStates();
   } else if (action == "set" && target == "led_rgb") {
     if (emergency) { Serial.println(F("Comando ignorato: emergenza in corso")); return; }
@@ -369,11 +383,13 @@ void handleConfig(JsonDocument &cfg) {
   hallThreshold[0] = s["hall_1"]["threshold"] | hallThreshold[0];
   hallThreshold[1] = s["hall_2"]["threshold"] | hallThreshold[1];
   joyThreshold     = s["joystick"]["threshold"] | joyThreshold;
+  joyRepeatMs      = s["joystick"]["repeat_ms"] | joyRepeatMs;
   btnDebounceMs    = s["btn_b"]["debounce_ms"] | btnDebounceMs;
   Serial.print(F("Config v")); Serial.print((int)(cfg["version"] | 0));
   Serial.print(F(": fiamma ")); Serial.print(flameThreshold);
   Serial.print(F(", hall ")); Serial.print(hallThreshold[0]); Serial.print('/'); Serial.print(hallThreshold[1]);
-  Serial.print(F(", joystick ")); Serial.println(joyThreshold);
+  Serial.print(F(", joystick ")); Serial.print(joyThreshold);
+  Serial.print(F(" ripeti ")); Serial.println(joyRepeatMs);
 }
 
 void handleFx(JsonDocument &fx) {
