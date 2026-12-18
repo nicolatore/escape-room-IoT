@@ -11,10 +11,10 @@ from src.digital_twin.escape_room import GameError
 from src.services.event_service import EventService
 
 COMMAND_ACTIONS = {"unlock", "lock"}
-# Un'emergenza segnalata da un solo nodo, con l'altro ancora online, si conferma così:
-# arriva anche dall'altro nodo (pressione vera) oppure l'altro va offline (nodo spento:
-# la linea condivisa del pulsante scende da sola). Senza nessuna delle due entro questo
-# tempo la si tratta come vera. Deve superare il tempo del LWT (~1,5 × keepalive).
+# Un'emergenza segnalata da un solo nodo, con l'altro ancora online, non è un'emergenza:
+# vuol dire che l'altro nodo si è spento (la linea condivisa del pulsante scende da sola).
+# La partita va in stallo finché l'altro nodo non torna. Se entro questo tempo l'altro nodo
+# non è né offline né riavviato, era un disturbo e si riprende. Deve superare il LWT (~7 s).
 EMERGENCY_CONFIRM_S = 15
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # senza 0/O e 1/I, che si confondono
 
@@ -42,7 +42,7 @@ class GameFlow(EventService):
             "last_event": {"type": "start", "text": "Partita iniziata", "t": t},
             "access_code": new_access_code(),
             "paused_at": None, "paused_total_s": 0.0, "pause_reason": None,
-            "pending_emergency": None, "emergency_glitch": [],
+            "pause_nodes": [], "pending_emergency": None, "emergency_glitch": [],
         })
         self._activate(tw, 1, t)
         tw.save(tw.room)
@@ -74,7 +74,7 @@ class GameFlow(EventService):
                                 "match_id": None, "ended_at": None, "end_at": None,
                                 "access_code": None, "paused_at": None, "paused_total_s": 0.0,
                                 "pause_reason": None, "pending_emergency": None,
-                                "emergency_glitch": []})
+                                "pause_nodes": [], "emergency_glitch": []})
         tw.save(tw.room)
         tw.publish_access()
         tw.publish_state(public=True)
@@ -113,93 +113,105 @@ class GameFlow(EventService):
             self.end_game(tw, "lost", t)
 
     def on_emergency(self, tw, node_id, t):
-        tw.alert("emergency", f"Pulsante di emergenza premuto (segnalato da {node_id})",
-                 level="critical", node=node_id)
         room = tw.room["data"]
-        if room.get("status") not in ("running", "paused"):
-            return None
-        # Gli altri nodi online che non l'hanno ancora segnalata. Il pulsante è letto da
-        # tutti i nodi: una pressione vera arriva da ognuno, a distanza di pochi ms.
-        others = [n for n_id, n in tw.nodes.items()
+        status = room.get("status")
+        # Il pulsante è letto da tutti i nodi: una pressione vera arriva da ognuno, a pochi
+        # ms di distanza. Altri nodi online che non l'hanno segnalata = pressione non confermata.
+        others = [n_id for n_id, n in tw.nodes.items()
                   if n_id != node_id and n["data"].get("online") and not n["data"].get("emergency")]
         if not others:
-            room["pending_emergency"] = None
-            self.end_game(tw, "emergency", t)
+            tw.alert("emergency", f"Pulsante di emergenza premuto (segnalato da {node_id})",
+                     level="critical", node=node_id)
+            if status in ("running", "paused"):
+                room["pending_emergency"] = None
+                self.end_game(tw, "emergency", t)
             return "emergency"
-        # Un solo nodo: può essere la pressione vera o un nodo appena spento, che tira giù
-        # la linea condivisa. Intanto la partita si ferma; il resto lo decide on_tick.
+        # Un nodo solo: quasi sempre un altro nodo si è spento o si sta riavviando e ha tirato
+        # giù la linea condivisa del pulsante. Non è un'emergenza: è un nodo offline, che il
+        # broker segnalerà solo dopo qualche secondo. La partita va subito in stallo.
+        tw.alert("node_offline",
+                 f"{', '.join(others)} non risponde ({node_id} vede la linea del pulsante bassa): "
+                 f"probabilmente spento o in riavvio", level="warning", node=others[0])
+        if status not in ("running", "paused"):
+            return None
         if not room.get("pending_emergency"):
-            room["pending_emergency"] = {"node": node_id, "t": t}
-            if room.get("status") == "running":
-                self.pause(tw, t, f"Emergenza segnalata da {node_id}: in verifica")
-            tw.save(tw.room)
-        return "pending"
+            room["pending_emergency"] = {"node": node_id, "t": t, "suspects": others}
+        self.pause(tw, t, others)
+        return "paused"
 
     def on_tick(self, tw, t):
         room = tw.room["data"] if tw.room else {}
         pending = room.get("pending_emergency")
-        if pending and room.get("status") == "paused" and t - pending["t"] >= EMERGENCY_CONFIRM_S:
-            # nessun nodo è andato offline: l'emergenza è vera
-            room["pending_emergency"] = None
-            self.end_game(tw, "emergency", t)
-            return "emergency"
-        return None
+        if not pending or t - pending["t"] < EMERGENCY_CONFIRM_S:
+            return None
+        # Il nodo sospettato non si è riavviato né è andato offline: è vivo. La linea è scesa
+        # per un disturbo: si ripristina il nodo che l'aveva segnalata e si riprende.
+        room["pending_emergency"] = None
+        room["emergency_glitch"] = sorted(set(room.get("emergency_glitch") or []) | {pending["node"]})
+        alive = [n for n in pending.get("suspects", []) if tw.nodes.get(n, {}).get("data", {}).get("online")]
+        room["pause_nodes"] = [n for n in room.get("pause_nodes") or [] if n not in alive]
+        tw.save(tw.room)
+        if room.get("status") == "paused":
+            self._resume_if_all_online(tw, t)
+        else:
+            self._restore_glitched(tw)
+        return "false_alarm"
 
-    # --- pausa per nodo offline -------------------------------------------
+    # --- stallo per nodo offline --------------------------------------------
 
     def on_node_status(self, tw, node_id, online, battery, was_online, t):
         room = tw.room["data"] if tw.room else {}
         status = room.get("status")
+        pending = room.get("pending_emergency")
         if not online:
             if not was_online:
                 return None
-            pending = room.get("pending_emergency")
             if pending and pending["node"] != node_id:
-                # l'emergenza veniva da un nodo spento, non dal pulsante
+                # era il nodo spento a tirare giù la linea del pulsante
                 room["pending_emergency"] = None
-                glitch = set(room.get("emergency_glitch") or []) | {pending["node"]}
-                room["emergency_glitch"] = sorted(glitch)
-                tw.alert("emergency_cancelled",
-                         f"Emergenza annullata: {node_id} si è spento e la linea del pulsante è scesa. "
-                         f"{pending['node']} si ripristina al ritorno di {node_id}.",
-                         level="warning", node=node_id)
-            if status == "running":
-                self.pause(tw, t, f"{node_id} offline")
-            elif status == "paused":
-                room["pause_reason"] = f"{node_id} offline"
-                tw.save(tw.room)
-                tw.publish_state(public=True)
-            return "paused"
-        pending = room.get("pending_emergency")
+                room["emergency_glitch"] = sorted(set(room.get("emergency_glitch") or []) | {pending["node"]})
+            if status in ("running", "paused"):
+                self.pause(tw, t, [node_id])
+                return "paused"
+            tw.save(tw.room)
+            return None
+        # il nodo si è (ri)collegato
         if pending and pending["node"] != node_id:
-            # il nodo si è appena (ri)collegato: era spento, ed è stato lui a tirare giù la
-            # linea del pulsante. Succede anche con un riavvio veloce, quando il broker non fa
-            # in tempo a mandare il suo "offline".
+            # si era spento (anche per un riavvio veloce, senza "offline" dal broker)
             room["pending_emergency"] = None
             room["emergency_glitch"] = sorted(set(room.get("emergency_glitch") or []) | {pending["node"]})
-            tw.alert("emergency_cancelled",
-                     f"Emergenza annullata: {node_id} si è riavviato e la linea del pulsante è scesa. "
-                     f"{pending['node']} viene ripristinato.",
-                     level="warning", node=node_id)
-            tw.save(tw.room)
-            if status != "paused":
-                self._restore_glitched(tw)
-        if status != "paused" or room.get("pending_emergency"):
-            return None
-        still_off = [n_id for n_id, n in tw.nodes.items()
-                     if n_id != node_id and n["data"].get("online") is False]
-        if still_off:
-            room["pause_reason"] = f"{', '.join(still_off)} offline"
+        room["pause_nodes"] = [n for n in room.get("pause_nodes") or [] if n != node_id]
+        tw.save(tw.room)
+        if status == "paused":
+            return "resumed" if self._resume_if_all_online(tw, t, coming_online=node_id) else None
+        if not room.get("pending_emergency"):
+            self._restore_glitched(tw)
+        return None
+
+    def _resume_if_all_online(self, tw, t, coming_online=None):
+        room = tw.room["data"]
+        if room.get("pending_emergency"):
+            return False
+        off = sorted(set(room.get("pause_nodes") or []) |
+                     {n_id for n_id, n in tw.nodes.items()
+                      if n["data"].get("online") is False and n_id != coming_online})
+        if off:
+            room["pause_nodes"] = off
+            room["pause_reason"] = f"{', '.join(off)} offline"
             tw.save(tw.room)
             tw.publish_state(public=True)
-            return None
+            return False
         self.resume(tw, t)
-        return "resumed"
+        return True
 
-    def pause(self, tw, t, reason):
+    def pause(self, tw, t, nodes):
+        """Stallo: timer fermo finché i nodi indicati non tornano online."""
         room = tw.room["data"]
-        room.update({"status": "paused", "paused_at": t, "pause_reason": reason})
-        room["last_event"] = {"type": "paused", "text": reason, "t": t}
+        if room.get("status") == "running":
+            room.update({"status": "paused", "paused_at": t, "pause_nodes": []})
+        room["pause_nodes"] = sorted(set(room.get("pause_nodes") or []) | set(nodes))
+        room["pause_reason"] = f"{', '.join(room['pause_nodes'])} offline"
+        room["last_event"] = {"type": "paused", "text": f"{room['pause_reason']}, in attesa di riavvio", "t": t}
         tw.save(tw.room)
         tw.publish_state(public=True)
 
@@ -217,7 +229,7 @@ class GameFlow(EventService):
                 d["frozen_until"] += dt          # blocco di uno spettatore
             tw.save(p)
         self._restore_glitched(tw)
-        room.update({"status": "running", "paused_at": None, "pause_reason": None})
+        room.update({"status": "running", "paused_at": None, "pause_reason": None, "pause_nodes": []})
         room["last_event"] = {"type": "resumed", "text": "Partita ripresa", "t": t}
         tw.save(tw.room)
         tw.publish_state(public=True)

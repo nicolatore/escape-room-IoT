@@ -216,6 +216,7 @@ class EscapeRoomTwin(DigitalTwin):
             "access_code": d.get("access_code"),  # solo LAN: il GM lo dà agli spettatori
             "puzzles_total": len(self.puzzles),
             "pause_reason": d.get("pause_reason"),
+            "pause_nodes": list(d.get("pause_nodes") or []),
         }
         if d.get("started_at") and d.get("ended_at"):
             state["elapsed_s"] = int(round(d["ended_at"] - d["started_at"] - (d.get("paused_total_s") or 0)))

@@ -10,7 +10,7 @@
 
   const POLL_MS = 1000;
   const STATUS = {
-    running: "In corso", paused: "In pausa", won: "Vinta", lost: "Tempo scaduto", emergency: "Emergenza",
+    running: "In corso", paused: "In stallo", won: "Vinta", lost: "Tempo scaduto", emergency: "Emergenza",
     idle: "Stanza pronta", unconfigured: "Non configurata",
   };
   const PUZZLE = { locked: "Non attivo", active: "In corso", frozen: "Congelato", solved: "Risolto" };
