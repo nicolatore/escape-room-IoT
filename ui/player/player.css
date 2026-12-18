@@ -81,6 +81,7 @@ body.studio #app{background:radial-gradient(1200px 600px at 80% -10%,#14263A 0%,
 .overlay.won #ov-text p{color:var(--ok)}
 .overlay.lost #ov-text p{color:var(--bad)}
 .overlay.emergency{background:#5A0E0A}
+.overlay.paused #ov-text p{color:var(--text)}
 .overlay.emergency #ov-text p{font-size:clamp(36px,5vw,64px);font-weight:700;color:#fff}
 .typing::after{content:"▌";animation:pulse 1s infinite;color:var(--accent)}
 [hidden]{display:none !important}

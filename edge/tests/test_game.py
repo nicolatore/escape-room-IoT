@@ -390,3 +390,117 @@ def test_cmd_id_has_session_prefix(env):
     env.start()
     cmds = env.pub.all("node/N1/cmd")
     assert cmds and all(re.fullmatch(r"c-[0-9a-f]{4}-\d{4}", c["cmd_id"]) for c in cmds)
+
+
+# --- pausa quando un nodo va offline --------------------------------------------
+
+def _online(env, *nodes):
+    for n in nodes:
+        route(env.twin, env.ctrl, f"node/{n}/status", {"online": True, "battery": None})
+
+
+def _offline(env, node):
+    route(env.twin, env.ctrl, f"node/{node}/status", {"online": False})
+
+
+def test_offline_pauses_and_resumes_from_same_point(env):
+    _online(env, "N1", "N2")
+    env.start()
+    solve_all(env, upto=2)                      # E3 attivo
+    room = env.twin.room["data"]
+    remaining = env.twin.remaining_s()
+    activated = env.twin.puzzles["E3"]["data"]["activated_at"]
+    _offline(env, "N1")
+    assert room["status"] == "paused"
+    assert env.pub.last("game/state")["status"] == "paused"
+    assert env.pub.last("game/state")["pause_reason"] == "N1 offline"
+    for _ in range(240):                         # 2 minuti di pausa: il tempo non scorre
+        env.tick(0.5)
+    assert env.twin.remaining_s() == remaining
+    assert room["status"] == "paused"            # niente fine tempo né indizi durante la pausa
+    _online(env, "N1")
+    assert room["status"] == "running" and room["current"] == 3
+    assert env.twin.remaining_s() == remaining
+    assert env.twin.puzzles["E3"]["data"]["activated_at"] == activated + 120
+    env.ev("N1", "action", "tilt_1", "down")     # si riprende esattamente da E3
+    assert room["current"] == 4
+
+
+def test_pause_waits_for_every_node(env):
+    _online(env, "N1", "N2")
+    env.start()
+    _offline(env, "N1"); _offline(env, "N2")
+    _online(env, "N1")
+    assert env.twin.room["data"]["status"] == "paused"
+    assert env.twin.room["data"]["pause_reason"] == "N2 offline"
+    _online(env, "N2")
+    assert env.twin.room["data"]["status"] == "running"
+
+
+def test_events_during_pause_ignored_but_states_kept(env):
+    _online(env, "N1", "N2")
+    env.start()
+    solve_all(env, upto=4)                       # E5 attivo
+    _offline(env, "N1")
+    env.ev("N2", "action", "hall_1", 1)
+    env.ev("N2", "action", "hall_2", 1)
+    assert env.twin.room["data"]["current"] == 5   # in pausa non si risolve niente
+    _online(env, "N1")
+    assert env.twin.room["data"]["current"] == 6   # ma alla ripresa le calamite sono a posto
+
+
+def test_paused_time_not_counted_in_summary(env):
+    _online(env, "N1", "N2")
+    env.start()
+    _offline(env, "N2"); env.clock.advance(100); _online(env, "N2")
+    solve_all(env)
+    s = env.pub.last("game/summary")
+    assert s["result"] == "won"
+    assert s["total_s"] == 7 * 30 + 0.1          # i 100 s di pausa non contano
+
+
+def test_no_interventions_or_start_while_paused(env):
+    _online(env, "N1", "N2")
+    env.start()
+    _offline(env, "N1")
+    assert env.twin.dispatch("spectator_intervention", intervention_id="i1", type="time", delta_s=20) == ["ignored"]
+    with pytest.raises(GameError):
+        env.start()
+
+
+def test_emergency_from_both_nodes_ends_game(env):
+    _online(env, "N1", "N2")
+    env.start()
+    env.ev("N2", "emergency")
+    assert env.twin.room["data"]["status"] == "paused"   # una sola segnalazione: in verifica
+    env.ev("N1", "emergency")
+    assert env.twin.room["data"]["status"] == "emergency"
+
+
+def test_emergency_unconfirmed_ends_after_timeout(env):
+    _online(env, "N1", "N2")
+    env.start()
+    env.ev("N2", "emergency")
+    for _ in range(32):
+        env.tick(0.5)
+    assert env.twin.room["data"]["status"] == "emergency"
+
+
+def test_powered_off_node_is_not_an_emergency(env):
+    _online(env, "N1", "N2")
+    env.start()
+    solve_all(env, upto=2)                       # E2 risolto: LED rosso su N2
+    env.ev("N2", "emergency")                    # N1 si spegne: la linea del pulsante scende
+    env.tick(5)
+    _offline(env, "N1")                          # il LWT di N1 arriva qualche secondo dopo
+    room = env.twin.room["data"]
+    assert room["status"] == "paused"
+    assert env.pub.last("game/alert")["type"] in ("emergency_cancelled", "node_offline")
+    env.tick(30)
+    assert room["status"] == "paused"            # niente fine partita per l'emergenza
+    n = len(env.pub.all("node/N2/cmd"))
+    _online(env, "N1")
+    assert room["status"] == "running" and room["current"] == 3
+    cmds = env.pub.all("node/N2/cmd")[n:]
+    assert cmds[0]["action"] == "reset"          # N2 esce dall'emergenza...
+    assert any(c["action"] == "set" and c["value"] == "red" for c in cmds[1:])  # ...e rimette il LED

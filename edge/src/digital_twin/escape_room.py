@@ -89,7 +89,7 @@ class EscapeRoomTwin(DigitalTwin):
 
     def load_config(self, cfg: Dict) -> int:
         with self.lock:
-            if self.room and self.room["data"].get("status") == "running":
+            if self.room and self.room["data"].get("status") in ("running", "paused"):
                 raise GameError("La configurazione si carica solo a stanza ferma", 409)
             errors = validate_room_config(cfg)
             if errors:
@@ -195,6 +195,8 @@ class EscapeRoomTwin(DigitalTwin):
         d = self.room["data"] if self.room else {}
         if d.get("status") == "running":
             return max(0, int(round(d["end_at"] - self.clock.now())))
+        if d.get("status") == "paused" and d.get("paused_at"):
+            return max(0, int(round(d["end_at"] - d["paused_at"])))  # timer fermo
         if d.get("end_at") and d.get("ended_at"):
             return max(0, int(round(d["end_at"] - d["ended_at"])))
         return int(self.room["profile"]["duration_s"]) if self.room else 0
@@ -213,10 +215,11 @@ class EscapeRoomTwin(DigitalTwin):
             "duration_s": int(self.room["profile"]["duration_s"]),
             "access_code": d.get("access_code"),  # solo LAN: il GM lo dà agli spettatori
             "puzzles_total": len(self.puzzles),
+            "pause_reason": d.get("pause_reason"),
         }
         if d.get("started_at") and d.get("ended_at"):
-            state["elapsed_s"] = int(round(d["ended_at"] - d["started_at"]))
-        if p and d.get("status") == "running":
+            state["elapsed_s"] = int(round(d["ended_at"] - d["started_at"] - (d.get("paused_total_s") or 0)))
+        if p and d.get("status") in ("running", "paused"):
             pd = p["data"]
             state.update({"puzzle_id": p["_id"], "title": p["profile"]["name"], "riddle": p["profile"]["riddle"],
                           "puzzle_status": pd.get("status")})
@@ -236,7 +239,7 @@ class EscapeRoomTwin(DigitalTwin):
         p = self.active_puzzle()
         return {"match_id": d.get("match_id"), "status": d.get("status"),
                 "solved": list(d.get("solved", [])), "current": d.get("current", 0),
-                "title": p["profile"]["name"] if p and d.get("status") == "running" else None,
+                "title": p["profile"]["name"] if p and d.get("status") in ("running", "paused") else None,
                 "remaining_s": self.remaining_s()}
 
     def republish_retained(self) -> None:

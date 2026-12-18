@@ -10,13 +10,14 @@
 
   const POLL_MS = 1000;
   const STATUS = {
-    running: "In corso", won: "Vinta", lost: "Tempo scaduto", emergency: "Emergenza",
+    running: "In corso", paused: "In pausa", won: "Vinta", lost: "Tempo scaduto", emergency: "Emergenza",
     idle: "Stanza pronta", unconfigured: "Non configurata",
   };
   const PUZZLE = { locked: "Non attivo", active: "In corso", frozen: "Congelato", solved: "Risolto" };
   const ALERT = {
     emergency: "Emergenza", brute_force: "Tentativi a caso", tamper: "Possibile forzatura",
     node_offline: "Nodo offline", command_failed: "Comando non confermato", battery_low: "Batteria bassa",
+    emergency_cancelled: "Emergenza annullata",
   };
   const INTERVENTION = { time: "tempo", hint: "indizio", disturb: "disturbo luci e suoni", freeze: "congelamento" };
 
@@ -169,14 +170,15 @@
     const running = s.status === "running";
 
     $("match").textContent = s.match_id ? `Partita ${s.match_id}${s.team ? " · " + s.team : ""}` : "Nessuna partita";
-    $("status").textContent = STATUS[s.status] || s.status || "–";
-    $("access-code").textContent = running && s.access_code ? s.access_code : "–";
+    const paused = s.status === "paused";
+    $("status").textContent = (STATUS[s.status] || s.status || "–") + (paused && s.pause_reason ? ` · ${s.pause_reason}` : "");
+    $("access-code").textContent = (running || paused) && s.access_code ? s.access_code : "–";
     $("status").className = `badge ${s.status || ""}`;
-    $("btn-start").disabled = running || s.status === "unconfigured";
-    $("team").disabled = running;
+    $("btn-start").disabled = running || paused || s.status === "unconfigured";
+    $("team").disabled = running || paused;
     $("btn-unlock").disabled = !running;
     $("btn-hint").disabled = !running;
-    $("cfg").disabled = running;
+    $("cfg").disabled = running || paused;
     $("cfg-version").textContent = d.config_version != null ? `Versione ${d.config_version} attiva` : "Nessuna configurazione";
 
     renderPuzzles(d, s);

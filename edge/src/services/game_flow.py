@@ -1,4 +1,9 @@
-"""Servizio Avanzamento partita: F2 dopo "Esito?" (risolto), F10 fine partita, F14 comandi GM."""
+"""Servizio Avanzamento partita: F2 dopo "Esito?" (risolto), F10 fine partita, F14 comandi GM.
+
+Gestisce anche la pausa: se un nodo va offline la partita si ferma (stato "paused",
+timer fermo) e riprende dallo stesso punto quando tutti i nodi sono di nuovo online.
+"""
+import copy
 import secrets
 import uuid
 
@@ -6,6 +11,11 @@ from src.digital_twin.escape_room import GameError
 from src.services.event_service import EventService
 
 COMMAND_ACTIONS = {"unlock", "lock"}
+# Un'emergenza segnalata da un solo nodo, con l'altro ancora online, si conferma così:
+# arriva anche dall'altro nodo (pressione vera) oppure l'altro va offline (nodo spento:
+# la linea condivisa del pulsante scende da sola). Senza nessuna delle due entro questo
+# tempo la si tratta come vera. Deve superare il tempo del LWT (~1,5 × keepalive).
+EMERGENCY_CONFIRM_S = 15
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # senza 0/O e 1/I, che si confondono
 
 
@@ -19,7 +29,7 @@ class GameFlow(EventService):
 
     def on_gm_start(self, tw, team=None, t=None):
         room = tw.room["data"]
-        if room.get("status") == "running":
+        if room.get("status") in ("running", "paused"):
             raise GameError("C'è già una partita in corso", 409)
         t = tw.clock.now()
         self._reset_puzzles(tw)
@@ -31,6 +41,8 @@ class GameFlow(EventService):
             "current": 0, "solved": [], "hints": [], "revealed": [], "interventions": [],
             "last_event": {"type": "start", "text": "Partita iniziata", "t": t},
             "access_code": new_access_code(),
+            "paused_at": None, "paused_total_s": 0.0, "pause_reason": None,
+            "pending_emergency": None, "emergency_glitch": [],
         })
         self._activate(tw, 1, t)
         tw.save(tw.room)
@@ -60,7 +72,9 @@ class GameFlow(EventService):
         tw.room["data"].update({"status": "idle", "current": 0, "solved": [], "hints": [],
                                 "revealed": [], "interventions": [], "last_event": {},
                                 "match_id": None, "ended_at": None, "end_at": None,
-                                "access_code": None})
+                                "access_code": None, "paused_at": None, "paused_total_s": 0.0,
+                                "pause_reason": None, "pending_emergency": None,
+                                "emergency_glitch": []})
         tw.save(tw.room)
         tw.publish_access()
         tw.publish_state(public=True)
@@ -101,11 +115,118 @@ class GameFlow(EventService):
     def on_emergency(self, tw, node_id, t):
         tw.alert("emergency", f"Pulsante di emergenza premuto (segnalato da {node_id})",
                  level="critical", node=node_id)
-        if tw.room["data"].get("status") == "running":
+        room = tw.room["data"]
+        if room.get("status") not in ("running", "paused"):
+            return None
+        # Gli altri nodi online che non l'hanno ancora segnalata. Il pulsante è letto da
+        # tutti i nodi: una pressione vera arriva da ognuno, a distanza di pochi ms.
+        others = [n for n_id, n in tw.nodes.items()
+                  if n_id != node_id and n["data"].get("online") and not n["data"].get("emergency")]
+        if not others:
+            room["pending_emergency"] = None
             self.end_game(tw, "emergency", t)
+            return "emergency"
+        # Un solo nodo: può essere la pressione vera o un nodo appena spento, che tira giù
+        # la linea condivisa. Intanto la partita si ferma; il resto lo decide on_tick.
+        if not room.get("pending_emergency"):
+            room["pending_emergency"] = {"node": node_id, "t": t}
+            if room.get("status") == "running":
+                self.pause(tw, t, f"Emergenza segnalata da {node_id}: in verifica")
+            tw.save(tw.room)
+        return "pending"
+
+    def on_tick(self, tw, t):
+        room = tw.room["data"] if tw.room else {}
+        pending = room.get("pending_emergency")
+        if pending and room.get("status") == "paused" and t - pending["t"] >= EMERGENCY_CONFIRM_S:
+            # nessun nodo è andato offline: l'emergenza è vera
+            room["pending_emergency"] = None
+            self.end_game(tw, "emergency", t)
+            return "emergency"
+        return None
+
+    # --- pausa per nodo offline -------------------------------------------
+
+    def on_node_status(self, tw, node_id, online, battery, was_online, t):
+        room = tw.room["data"] if tw.room else {}
+        status = room.get("status")
+        if not online:
+            if not was_online:
+                return None
+            pending = room.get("pending_emergency")
+            if pending and pending["node"] != node_id:
+                # l'emergenza veniva da un nodo spento, non dal pulsante
+                room["pending_emergency"] = None
+                glitch = set(room.get("emergency_glitch") or []) | {pending["node"]}
+                room["emergency_glitch"] = sorted(glitch)
+                tw.alert("emergency_cancelled",
+                         f"Emergenza annullata: {node_id} si è spento e la linea del pulsante è scesa. "
+                         f"{pending['node']} si ripristina al ritorno di {node_id}.",
+                         level="warning", node=node_id)
+            if status == "running":
+                self.pause(tw, t, f"{node_id} offline")
+            elif status == "paused":
+                room["pause_reason"] = f"{node_id} offline"
+                tw.save(tw.room)
+                tw.publish_state(public=True)
+            return "paused"
+        if status != "paused" or room.get("pending_emergency"):
+            return None
+        still_off = [n_id for n_id, n in tw.nodes.items()
+                     if n_id != node_id and n["data"].get("online") is False]
+        if still_off:
+            room["pause_reason"] = f"{', '.join(still_off)} offline"
+            tw.save(tw.room)
+            tw.publish_state(public=True)
+            return None
+        self.resume(tw, t)
+        return "resumed"
+
+    def pause(self, tw, t, reason):
+        room = tw.room["data"]
+        room.update({"status": "paused", "paused_at": t, "pause_reason": reason})
+        room["last_event"] = {"type": "paused", "text": reason, "t": t}
+        tw.save(tw.room)
+        tw.publish_state(public=True)
+
+    def resume(self, tw, t):
+        room = tw.room["data"]
+        dt = max(0.0, t - (room.get("paused_at") or t))
+        # il tempo in pausa non conta: si spostano in avanti tutte le scadenze
+        room["end_at"] += dt
+        room["paused_total_s"] = (room.get("paused_total_s") or 0.0) + dt
+        for p in tw.puzzles.values():
+            d = p["data"]
+            if d.get("status") in ("active", "frozen") and d.get("activated_at"):
+                d["activated_at"] += dt          # indizio automatico e tempo per enigma
+            if d.get("frozen_until"):
+                d["frozen_until"] += dt          # blocco di uno spettatore
+            tw.save(p)
+        # nodi rimasti in emergenza per colpa del nodo spento: reset e stato degli attuatori
+        for node_id in room.get("emergency_glitch") or []:
+            node = tw.nodes.get(node_id)
+            if node is None:
+                continue
+            states = copy.deepcopy(list(node["data"].get("actuator_states", {}).values()))
+            tw.send_command(node_id, "reset")
+            for st in states:
+                extra = {k: v for k, v in st.items() if k not in ("action", "target")}
+                tw.send_command(node_id, st["action"], st["target"], **extra)
+        room["emergency_glitch"] = []
+        room.update({"status": "running", "paused_at": None, "pause_reason": None})
+        room["last_event"] = {"type": "resumed", "text": "Partita ripresa", "t": t}
+        tw.save(tw.room)
+        tw.publish_state(public=True)
+        # un enigma a stati può essersi completato durante la pausa
+        p = tw.active_puzzle()
+        if p is not None and p["data"].get("status") == "active":
+            tw.dispatch("puzzle_activated", puzzle_id=p["_id"], t=t)
 
     def end_game(self, tw, result, t):
         room = tw.room["data"]
+        if room.get("status") == "paused" and room.get("paused_at"):
+            room["paused_total_s"] = (room.get("paused_total_s") or 0.0) + (t - room["paused_at"])
+            room["paused_at"] = None
         room.update({"status": result, "ended_at": t})
         room["last_event"] = {"type": "end", "result": result, "t": t}
         if result == "won":
@@ -133,7 +254,8 @@ class GameFlow(EventService):
                             "solved": d.get("status") == "solved"})
         return {"match_id": room.get("match_id"), "team": room.get("team", ""),
                 "result": room.get("status"),
-                "total_s": round((room.get("ended_at") or tw.clock.now()) - room["started_at"], 1),
+                "total_s": round((room.get("ended_at") or tw.clock.now()) - room["started_at"]
+                                 - (room.get("paused_total_s") or 0.0), 1),
                 "puzzles": puzzles, "interventions": len(room.get("interventions", []))}
 
     # --- aiuti ------------------------------------------------------------

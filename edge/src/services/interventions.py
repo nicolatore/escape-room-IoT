@@ -52,7 +52,9 @@ class Interventions(EventService):
         return type
 
     def on_tick(self, tw, t):
-        """Sblocca gli enigmi il cui blocco è scaduto."""
+        """Sblocca gli enigmi il cui blocco è scaduto (non durante una pausa)."""
+        if not tw.room or tw.room["data"].get("status") != "running":
+            return None
         for p in tw.puzzles.values():
             d = p["data"]
             if d.get("status") == "frozen" and d.get("frozen_until") and t >= d["frozen_until"]:
