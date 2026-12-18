@@ -210,7 +210,7 @@
       if (cur && s.input !== undefined) {
         label += ` · codice ${(s.input || "").padEnd(s.code_length || 4, "_")}`;
       } else if (cur && s.maze) {
-        label += ` · passo ${s.maze_pos || 0}/${s.maze.length}`;
+        label += s.maze_left != null ? ` · ${s.maze_left} passi dall'uscita` : "";
       }
       let time = "–";
       if (p.status === "solved" && p.activated_at && p.solved_at) time = fmt(p.solved_at - p.activated_at);

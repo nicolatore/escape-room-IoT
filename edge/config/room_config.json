@@ -51,7 +51,7 @@
         "flame_1": {"threshold": 500, "debounce_ms": 200},
         "hall_1": {"threshold": 600},
         "hall_2": {"threshold": 600},
-        "joystick": {"threshold": 300},
+        "joystick": {"threshold": 300, "repeat_ms": 160},
         "btn_b": {"debounce_ms": 30}
       }
     }
@@ -85,7 +85,7 @@
       ],
       "solution": {},
       "actuators": [],
-      "reveal": "Sistema 3, Orologio: sincronizzato. Nella memoria trovo un numero: 4712.",
+      "reveal": "Sistema 3, Orologio: sincronizzato. Il prossimo sistema parla solo con il broker.",
       "riddle": "Il mio tempo scorre al contrario. Rimettete le cose come le vedrei io.",
       "hints": ["Sul tavolo c'è un oggetto che misura il tempo.", "Capovolgetelo e lasciatelo fermo qualche secondo."]
     },
@@ -93,11 +93,11 @@
       "id": "E4", "order": 4, "name": "E4 · Il telecomando", "kind": "code",
       "description": "Inserire il codice con il telecomando",
       "sensors": [{"sensor_id": "ir_1", "node_id": "N2"}],
-      "solution": {"code": "4712", "confirm_key": "OK"},
+      "solution": {"code": "1883", "confirm_key": "OK"},
       "actuators": [],
       "reveal": "Sistema 4, Comunicazioni: online. Accesso allo studio del professore.",
-      "riddle": "Quando volevo restare solo, mi sintonizzavo sul mio canale. Il tempo vi ha già detto il numero.",
-      "hints": ["Il numero ve l'ha mostrato NOVA quando avete riacceso l'Orologio.", "Digitate le quattro cifre sul telecomando e premete OK."]
+      "riddle": "Il broker ascolta su due porte. Dietro la prima i messaggi viaggiano cifrati; dalla seconda passano in chiaro, e da lì entra anche chi non ha chiavi. Datemi la porta senza lucchetto: quella con il TLS sta settemila numeri più in là.",
+      "hints": ["È la porta su cui i vostri nodi pubblicano e si abbonano: MQTT, senza TLS.", "La porta con il TLS è la 8883: togliete settemila, digitate le quattro cifre sul telecomando e premete OK."]
     },
     {
       "id": "E5", "order": 5, "name": "E5 · Le calamite", "kind": "states",
@@ -114,13 +114,47 @@
     },
     {
       "id": "E6", "order": 6, "name": "E6 · Il percorso", "kind": "path",
-      "description": "Eseguire il percorso corretto con il joystick",
+      "description": "Portare la sonda fuori dal labirinto con il joystick",
       "sensors": [{"sensor_id": "joystick", "node_id": "N2"}],
-      "solution": {"path": ["up", "up", "right", "right", "down", "right"]},
+      "solution": {
+        "maze": [
+          "###############################################",
+          "#S#...#...........#.....#.....#.........#.....#",
+          "#.#.#.#######.#####.#.#.###.#.#####.###.#.#####",
+          "#...#.......#.#.......#.....#.......#...#.#...#",
+          "###########.#.#.#####.###############.###.#.#.#",
+          "#.....#.#.........#.#...#...........#.#.....#.#",
+          "#.###.#.#.#######.#.###.#.###.#.###.#.#.#####.#",
+          "#...#...#.#.....#.......#...#...#.#...#.....#.#",
+          "###.###.#.#.###.#####.#####.#####.#.#.###.#.#.#",
+          "#...#.#.#.#...#.#.....#.....#.............#...#",
+          "#.###.#.#.###.#.#.#.###.#####.#.#############.#",
+          "#.#...#.#.....#...#...#.#.....#...#.......#...#",
+          "#.###.#.###########.#.#.#.#######.#.#####.#.###",
+          "#...#.#...........#.#.#.#.......#.#.#.....#...#",
+          "#.#.#.###########.#.###.###.#####.###.#.#.###.#",
+          "#.#.#...............#...#...#...#...#...#.#...#",
+          "#.#.#.#######.#.#####.###.###.#.###.#.#.###.###",
+          "#.#.#.#...........#...#.....#.#...#.#.#.....#.#",
+          "###.#.#.###.#######.#########.###.#.###.#####.#",
+          "#...#.....#...#...#...#...#...#...#...#.......#",
+          "#.#########.#.#.#.###.#.#.#.###.#####.#######.#",
+          "#.....#.....#.#.#...#.#.#.#.#...#.....#.....#.#",
+          "#####.#.#####.#.###.#.#.#.#.#.#####.###.#####.#",
+          "#.....#.#...#...#.#.#...#.#.#.....#.#...#.....#",
+          "#.###.#.###.#####.#.#####.#.#####.#.#.###.#####",
+          "#.#...#.......#...#...#...#.#...#...#...#.#...#",
+          "#.###.#######.#.#####.#.###.#.#########.#.#.#.#",
+          "#...#.#.....#.#.....#.#...#.#...........#.#...#",
+          "#.#.###.###.#.###.#.#.###.#.#.#.#########.#.#.#",
+          "#.........#.......#.#.......#.#.............#E#",
+          "###############################################"
+        ]
+      },
       "actuators": [],
       "reveal": "Sistema 6, Condotti: liberi. Resta l'ultima chiave, e servono due mani.",
-      "riddle": "Le mie gallerie sono un labirinto, ma io ne ho sempre conosciuto l'uscita. Guidate la sonda fuori di qui.",
-      "hints": ["Usate il joystick: la sonda è il punto luminoso sullo schermo.", "I muri fermano la sonda ma non la rimandano all'inizio. Provate una direzione alla volta."]
+      "riddle": "Le mie gallerie sono un labirinto, ma io ne ho sempre conosciuto l'uscita. Guidate la sonda fuori di qui: potete andare dove volete, solo i muri vi fermano.",
+      "hints": ["Usate il joystick: la sonda è il punto luminoso, l'uscita è l'angolo verde in basso a destra. Tenendo la levetta inclinata la sonda continua a muoversi.", "I muri fermano la sonda ma non la rimandano all'inizio. Se un corridoio è chiuso, tornate all'ultimo bivio: la scia mostra dove siete già passati."]
     },
     {
       "id": "E7", "order": 7, "name": "E7 · Due bottoni", "kind": "simultaneous",

@@ -96,10 +96,27 @@ class Sim:
             print("Comando sconosciuto")
 
 
-DEMO = ["online N1", "online N2", "tag 2ACCD380", "tag B9A16CE5",
-        "flame 1", "tilt down", "key 4", "key 7", "key 1", "key 2", "key OK",
-        "hall 1 1", "hall 2 1", "move up", "move up", "move right", "move right", "move down",
-        "move right", "both"]
+def maze_moves():
+    """E6: la strada più breve dalla S alla E del labirinto in config/room_config.json."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from src.virtualization.config_validation import MOVES, maze_distances, maze_find
+    with open(os.path.join(os.path.dirname(__file__), "..", "config", "room_config.json"), encoding="utf-8") as f:
+        rows = next(p for p in json.load(f)["puzzles"] if p["id"] == "E6")["solution"]["maze"]
+    dist = maze_distances(rows, maze_find(rows, "E"))
+    x, y = maze_find(rows, "S")
+    out = []
+    while dist[(x, y)]:
+        name, d = next((m, d) for m, d in MOVES.items() if dist.get((x + d[0], y + d[1])) == dist[(x, y)] - 1)
+        out.append(f"move {name}")
+        x, y = x + d[0], y + d[1]
+    return out
+
+
+DEMO = (["online N1", "online N2", "tag 2ACCD380", "tag B9A16CE5",
+         "flame 1", "tilt down", "key 1", "key 8", "key 8", "key 3", "key OK",
+         "hall 1 1", "hall 2 1"] + maze_moves() + ["both"])
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -112,7 +129,7 @@ if __name__ == "__main__":
         for line in DEMO:
             print(line)
             sim.command(line)
-            time.sleep(0.7)
+            time.sleep(0.12 if line.startswith("move") else 0.7)  # il labirinto ha più di cento mosse
         time.sleep(1)
     else:
         try:

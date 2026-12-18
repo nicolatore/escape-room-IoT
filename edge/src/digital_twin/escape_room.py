@@ -15,7 +15,8 @@ from typing import Any, Dict, List, Optional
 
 from src.digital_twin.core import DigitalTwin
 from src.virtualization.digital_replica.dr_factory import DRFactory
-from src.virtualization.config_validation import validate_room_config
+from src.services.puzzle_evaluation import maze_position
+from src.virtualization.config_validation import maze_distances, maze_find, validate_room_config
 
 log = logging.getLogger(__name__)
 
@@ -243,9 +244,13 @@ class EscapeRoomTwin(DigitalTwin):
                 state["input"] = "".join(pd.get("buffer", []))
                 state["code_length"] = len(p["profile"]["solution"].get("code", ""))
             if p["profile"]["kind"] == "path":
-                state["maze_pos"] = pd.get("position", 0)
-                # il display disegna il labirinto: il percorso resta comunque nella LAN
-                state["maze"] = list(p["profile"]["solution"].get("path", []))
+                # il display disegna il labirinto intero: resta comunque nella LAN
+                rows = p["profile"]["solution"]["maze"]
+                pos = maze_position(p)
+                state["maze"] = list(rows)
+                state["maze_pos"] = list(pos)
+                state["maze_visited"] = list(pd.get("visited", []))
+                state["maze_left"] = maze_distances(rows, maze_find(rows, "E")).get(pos)  # per il GM
         return state
 
     def game_public(self) -> Dict:

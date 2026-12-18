@@ -8,10 +8,10 @@ schemas:
       name: str                # "E4 · Il telecomando"
       description: str
       order: int               # 1-7
-      kind: str                # sequence | code | path | simultaneous | states
+      kind: str                # sequence | code | path (labirinto) | simultaneous | states
       sensors: List[Dict]      # {sensor_id, node_id, required_state?}
       actuators: List[Dict]    # {actuator_id, node_id, on_solve}
-      solution: Dict           # sequenza, codice o percorso: mai pubblicata
+      solution: Dict           # sequenza, codice o labirinto: il codice non è mai pubblicato
       riddle: str
       hints: List[str]
       reveal: str              # testo mostrato sul display quando l'enigma è risolto (E3)
@@ -24,7 +24,8 @@ schemas:
       status: str              # locked | active | frozen | solved
       sensor_states: Dict      # sensor_id -> ultimo stato
       buffer: List[str]        # tag (E1) o cifre (E4)
-      position: int            # E6
+      pos: List                # E6: [x, y] della sonda ([] = sulla S)
+      visited: List            # E6: celle già attraversate (y * larghezza + x)
       last_press: Dict         # E7: sensor_id -> istante di arrivo
       errors: List             # finestra FR9 (istanti)
       activated_at: float
@@ -52,7 +53,8 @@ schemas:
       status: locked
       sensor_states: {}
       buffer: []
-      position: 0
+      pos: []
+      visited: []
       last_press: {}
       errors: []
       hints_used: 0
