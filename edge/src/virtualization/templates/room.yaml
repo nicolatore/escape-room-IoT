@@ -34,6 +34,7 @@ schemas:
       paused_at: float         # inizio della pausa in corso (nodo offline)
       paused_total_s: float    # tempo passato in pausa, escluso da timer e statistiche
       pause_reason: str
+      emergency_by: str          # chi ha segnalato l'emergenza (Game master, squadra, pulsante)
       pause_nodes: List[str]     # nodi offline che tengono la partita in stallo
       pending_emergency: Dict  # {node, t}: emergenza segnalata da un solo nodo, da confermare
       emergency_glitch: List[str]  # nodi in emergenza per un nodo spento, da ripristinare

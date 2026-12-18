@@ -546,3 +546,47 @@ def test_restart_resends_actuators_even_if_never_offline(env):
     n = len(env.pub.all("node/N1/cmd"))
     _online(env, "N1")
     assert any(c["action"] == "unlock" for c in env.pub.all("node/N1/cmd")[n:])
+
+
+# --- emergenza dalle interfacce -----------------------------------------------
+
+def test_gm_emergency_ends_game_for_good(env):
+    _online(env, "N1", "N2")
+    env.start("Squadra Blu")
+    solve_all(env, upto=2)
+    n = len(env.pub.all("node/N1/cmd"))
+    assert env.twin.dispatch("gm_emergency", t=env.clock.now()) == ["emergency"]
+    room = env.twin.room["data"]
+    assert room["status"] == "emergency" and room["emergency_by"] == "Game master"
+    assert env.pub.last("game/state")["emergency_by"] == "Game master"
+    alert = [a for a in env.pub.all("game/alert") if a["type"] == "emergency"][-1]
+    assert alert["level"] == "critical" and "Game master" in alert["detail"]
+    assert any(c["action"] == "unlock" for c in env.pub.all("node/N1/cmd")[n:])   # scatola aperta
+    # nessuna ripresa: né il riavvio di un nodo né il tempo la fanno ripartire
+    _offline(env, "N1"); _online(env, "N1")
+    for _ in range(40):
+        env.tick(0.5)
+    assert room["status"] == "emergency"
+
+
+def test_player_emergency_names_the_team(env):
+    env.start("Squadra Blu")
+    env.twin.dispatch("player_emergency", t=env.clock.now())
+    assert env.twin.room["data"]["emergency_by"] == "Squadra Blu"
+    assert "Squadra Blu" in [a for a in env.pub.all("game/alert") if a["type"] == "emergency"][-1]["detail"]
+
+
+def test_player_emergency_without_team_name(env):
+    env.start("")
+    env.twin.dispatch("player_emergency", t=env.clock.now())
+    assert env.twin.room["data"]["emergency_by"] == "giocatori"
+
+
+def test_emergency_during_stall_ends_game(env):
+    _online(env, "N1", "N2")
+    env.start()
+    _offline(env, "N2")
+    env.twin.dispatch("gm_emergency", t=env.clock.now())
+    assert env.twin.room["data"]["status"] == "emergency"
+    _online(env, "N2")
+    assert env.twin.room["data"]["status"] == "emergency"

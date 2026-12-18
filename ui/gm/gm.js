@@ -171,12 +171,14 @@
 
     $("match").textContent = s.match_id ? `Partita ${s.match_id}${s.team ? " · " + s.team : ""}` : "Nessuna partita";
     const paused = s.status === "paused";
-    $("status").textContent = (STATUS[s.status] || s.status || "–") + (paused && s.pause_reason ? ` · ${s.pause_reason}` : "");
+    $("status").textContent = (STATUS[s.status] || s.status || "–") + (paused && s.pause_reason ? ` · ${s.pause_reason}` : "")
+      + (s.status === "emergency" && s.emergency_by ? ` · segnalata da ${s.emergency_by}` : "");
     $("access-code").textContent = (running || paused) && s.access_code ? s.access_code : "–";
     $("status").className = `badge ${s.status || ""}`;
     $("btn-start").disabled = running || paused || s.status === "unconfigured";
     $("team").disabled = running || paused;
     $("btn-unlock").disabled = !running;
+    $("btn-emergency").disabled = !(running || paused);
     $("btn-hint").disabled = !running;
     $("cfg").disabled = running || paused;
     $("cfg-version").textContent = d.config_version != null ? `Versione ${d.config_version} attiva` : "Nessuna configurazione";
@@ -289,6 +291,21 @@
     clearTimeout(resetArmed); resetArmed = null;
     b.textContent = "Reset stanza"; b.classList.remove("confirm");
     command("reset", {}, b);
+  });
+
+  // emergenza: chiude la partita per sempre, quindi chiede una seconda pressione entro 4 s
+  let emergencyArmed = null;
+  $("btn-emergency").addEventListener("click", () => {
+    const b = $("btn-emergency");
+    if (!emergencyArmed) {
+      b.textContent = "Confermi l'emergenza?";
+      b.classList.add("confirm");
+      emergencyArmed = setTimeout(() => { emergencyArmed = null; b.textContent = "Emergenza"; b.classList.remove("confirm"); }, 4000);
+      return;
+    }
+    clearTimeout(emergencyArmed); emergencyArmed = null;
+    b.textContent = "Emergenza"; b.classList.remove("confirm");
+    command("emergency/gm", {}, b);
   });
 
   $("cfg").addEventListener("change", async () => {
