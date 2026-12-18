@@ -138,6 +138,8 @@
           [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.5, "triangle", 0.22, i * 0.14)); break;
         case "defeat":
           [392, 311, 247, 196].forEach((f, i) => this.tone(f, 0.6, "sawtooth", 0.14, i * 0.35)); break;
+        case "bump":     // sonda contro un muro
+          this.tone(110, 0.09, "square", 0.12); break;
         case "stall":
           this.tone(420, 1.2, "sine", 0.2, 0, 60); break;
         case "freeze":
@@ -320,6 +322,7 @@
   // Disegnato su canvas: la sonda scivola da una cella all'altra e l'uscita pulsa.
   const maze = {
     canvas: null, rows: null, pos: null, from: null, movedAt: 0, visited: new Set(), raf: 0,
+    bump: null, bumpAt: 0, lastKey: null,
     mount(parent) {
       this.canvas = el("canvas", "maze-canvas");
       this.canvas.setAttribute("role", "img");
@@ -340,6 +343,13 @@
         this.movedAt = performance.now();
       }
       this.visited = new Set(s.maze_visited || []);
+      const lm = s.maze_last;
+      const key = lm ? `${lm.dir}@${lm.t}` : null;
+      if (key && key !== this.lastKey && this.lastKey !== null && lm.wall) {
+        this.bump = lm.dir; this.bumpAt = performance.now();
+        audio.play("bump");
+      }
+      this.lastKey = key || "";
       $("term-title").textContent = "Rete interna · labirinto";
       $("term-status").textContent = `Celle esplorate ${this.visited.size}`;
       $("term-hint").textContent = "Joystick: guidate la sonda fino all'uscita verde. Tenete la levetta per correre.";
@@ -404,6 +414,17 @@
         g.strokeStyle = room; g.globalAlpha = 0.35 + 0.25 * Math.sin(t * 6); g.lineWidth = Math.max(1, cell * 0.06);
         g.beginPath(); g.arc(cx, cy, cell * (0.5 + 0.1 * Math.sin(t * 6)), 0, Math.PI * 2); g.stroke();
         g.globalAlpha = 1;
+        // contro un muro: lampo rosso sul lato della mossa ricevuta
+        const age = (performance.now() - this.bumpAt) / 450;
+        const D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[this.bump];
+        if (D && age < 1) {
+          const wx = ox + (Math.round(px) + D[0] + 0.5) * cell, wy = oy + (Math.round(py) + D[1] + 0.5) * cell;
+          g.globalAlpha = 1 - age;
+          g.shadowColor = "#FF5A6E"; g.shadowBlur = cell;
+          g.fillStyle = "#FF5A6E";
+          g.fillRect(wx - cell / 2, wy - cell / 2, cell, cell);
+          g.shadowBlur = 0; g.globalAlpha = 1;
+        }
       }
     },
   };

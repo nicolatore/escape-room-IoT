@@ -346,13 +346,13 @@ class GameFlow(EventService):
                 # sensor_states non si azzera: i sensori a stato (E2, E3, E5) mandano solo
                 # i cambi, e l'oggetto può essere già nella posizione giusta.
                 p["data"].update({"status": "active", "activated_at": t, "auto_hint_given": False,
-                                  "buffer": [], "pos": [], "visited": [], "last_press": {}, "errors": []})
+                                  "buffer": [], "pos": [], "visited": [], "last_move": None, "last_press": {}, "errors": []})
                 tw.save(p)
                 tw.dispatch("puzzle_activated", puzzle_id=p["_id"], t=t)
 
     def _reset_puzzles(self, tw):
         for p in tw.puzzles.values():
-            p["data"].update({"status": "locked", "buffer": [], "pos": [], "visited": [], "last_press": {},
+            p["data"].update({"status": "locked", "buffer": [], "pos": [], "visited": [], "last_move": None, "last_press": {},
                               "sensor_states": {}, "errors": [], "hints_used": 0,
                               "auto_hint_given": False, "activated_at": None,
                               "solved_at": None, "frozen_until": None})

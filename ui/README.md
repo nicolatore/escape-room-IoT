@@ -17,7 +17,7 @@ Mostra solo quello che la squadra deve vedere, con i testi della storyline "Prot
 - timer, sistemi riattivati, indovinello dell'enigma in corso firmato "– E.L.";
 - E4 ed E6 non hanno la porta: al suo posto c'è un pannello a tutta scena. Risolto l'enigma, il pannello diventa verde ("Accesso consentito") e si passa alla stanza dopo;
 - E4: quattro caselle grandi che si riempiono mentre si digita sul telecomando; con il codice sbagliato tremano e compare "Porta chiusa: il broker non risponde.". Il codice (1883, la porta di MQTT senza TLS) si ricava dall'indovinello;
-- E6: labirinto grande (47 × 31 celle, disegnato su canvas). La sonda si muove libera in tutte e quattro le direzioni, anche all'indietro; i muri la fermano, senza errori e senza ritorno all'inizio. Si vedono la scia delle celle già attraversate e l'uscita verde;
+- E6: labirinto (25 × 17 celle, strada minima di 52 mosse, disegnato su canvas). La sonda si muove libera in tutte e quattro le direzioni, anche all'indietro; i muri la fermano, senza errori e senza ritorno all'inizio: il muro colpito lampeggia di rosso. Si vedono la scia delle celle già attraversate e l'uscita verde;
 - "Memoria di NOVA": i messaggi di riattivazione (`reveal` nel config);
 - indizi dell'enigma in corso (NOVA, sala di controllo, Osservatore), interventi degli spettatori, enigma congelato;
 - dopo E4 lo sfondo cambia: la squadra è "entrata" nello studio del professore.
@@ -49,7 +49,7 @@ ui/
 
 ## Modifiche all'edge fatte per le interfacce
 
-- `game/state` ora contiene anche `puzzle_id`, `duration_s`, `puzzles_total`, `elapsed_s` a partita finita e, per E6, il labirinto `maze` (righe di `#` muro, `.` corridoio, `S` partenza, `E` uscita), la posizione `maze_pos` `[x, y]`, le celle visitate `maze_visited` e i passi minimi all'uscita `maze_left`, mostrati al GM (tutto resta nella LAN: il bridge verso il cloud lascia passare solo `game/public`);
+- `game/state` ora contiene anche `puzzle_id`, `duration_s`, `puzzles_total`, `elapsed_s` a partita finita e, per E6, il labirinto `maze` (righe di `#` muro, `.` corridoio, `S` partenza, `E` uscita), la posizione `maze_pos` `[x, y]`, le celle visitate `maze_visited` e i passi minimi all'uscita `maze_left` e l'ultima mossa ricevuta `maze_last` (`{dir, wall, t}`, anche contro un muro), mostrati al GM (tutto resta nella LAN: il bridge verso il cloud lascia passare solo `game/public`);
 - un tentativo sbagliato su E1 o E4 mette `last_event.type = "error"`, così il display può dirlo;
 - `GET /api/game/state` restituisce anche `interventions` e `server_time`;
 - `src/application/ui_routes.py` serve le pagine.

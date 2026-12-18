@@ -215,15 +215,21 @@ def test_maze_free_moves_and_walls(env):
     rows = maze_rows()
     sx, sy = maze_find(rows, "S")
     e6 = env.twin.puzzles["E6"]["data"]
-    env.ev("N2", "action", "joystick", "up")      # sopra la S c'è il muro esterno: la sonda resta ferma
-    assert maze_find(rows, "S") == [sx, sy] and not e6.get("pos")
-    env.ev("N2", "action", "joystick", "down")    # libera
-    assert e6["pos"] == [sx, sy + 1]
-    env.ev("N2", "action", "joystick", "up")      # e può tornare indietro: nessun percorso obbligato
+    back = {"up": "down", "down": "up", "left": "right", "right": "left"}
+    free = next(m for m, (dx, dy) in MOVES.items() if rows[sy + dy][sx + dx] != "#")
+    wall = next(m for m, (dx, dy) in MOVES.items() if rows[sy + dy][sx + dx] == "#")
+    env.ev("N2", "action", "joystick", wall)      # contro il muro la sonda resta ferma
+    assert not e6.get("pos")
+    assert env.pub.last("game/state")["maze_last"]["wall"] is True   # ma il display lo sa
+    env.ev("N2", "action", "joystick", free)
+    dx, dy = MOVES[free]
+    assert e6["pos"] == [sx + dx, sy + dy]
+    env.ev("N2", "action", "joystick", back[free])  # e può tornare indietro: nessun percorso obbligato
     assert e6["pos"] == [sx, sy]
     assert env.twin.puzzles["E6"]["data"]["status"] == "active"
     s = env.pub.last("game/state")
     assert s["maze_pos"] == [sx, sy] and len(s["maze_visited"]) == 2
+    assert s["maze_last"]["wall"] is False and s["maze_last"]["dir"] == back[free]
     assert s["maze_left"] == len(maze_solution(rows))
 
 
@@ -372,8 +378,10 @@ def test_display_state_fields(env):
     s = env.pub.last("game/state")
     assert s["puzzle_id"] == "E6" and s["maze"] == maze_rows()
     assert s["maze_pos"] == maze_find(maze_rows(), "S")
-    env.ev("N2", "action", "joystick", "down")
-    assert env.pub.last("game/state")["maze_pos"] == [1, 2]
+    first = maze_solution(maze_rows())[0]
+    env.ev("N2", "action", "joystick", first)
+    sx, sy = maze_find(maze_rows(), "S")
+    assert env.pub.last("game/state")["maze_pos"] == [sx + MOVES[first][0], sy + MOVES[first][1]]
 
 
 def test_wrong_code_sets_error_event(env):
