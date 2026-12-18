@@ -170,6 +170,20 @@ class GameFlow(EventService):
                 tw.save(tw.room)
                 tw.publish_state(public=True)
             return "paused"
+        pending = room.get("pending_emergency")
+        if pending and pending["node"] != node_id:
+            # il nodo si è appena (ri)collegato: era spento, ed è stato lui a tirare giù la
+            # linea del pulsante. Succede anche con un riavvio veloce, quando il broker non fa
+            # in tempo a mandare il suo "offline".
+            room["pending_emergency"] = None
+            room["emergency_glitch"] = sorted(set(room.get("emergency_glitch") or []) | {pending["node"]})
+            tw.alert("emergency_cancelled",
+                     f"Emergenza annullata: {node_id} si è riavviato e la linea del pulsante è scesa. "
+                     f"{pending['node']} viene ripristinato.",
+                     level="warning", node=node_id)
+            tw.save(tw.room)
+            if status != "paused":
+                self._restore_glitched(tw)
         if status != "paused" or room.get("pending_emergency"):
             return None
         still_off = [n_id for n_id, n in tw.nodes.items()
@@ -202,7 +216,19 @@ class GameFlow(EventService):
             if d.get("frozen_until"):
                 d["frozen_until"] += dt          # blocco di uno spettatore
             tw.save(p)
-        # nodi rimasti in emergenza per colpa del nodo spento: reset e stato degli attuatori
+        self._restore_glitched(tw)
+        room.update({"status": "running", "paused_at": None, "pause_reason": None})
+        room["last_event"] = {"type": "resumed", "text": "Partita ripresa", "t": t}
+        tw.save(tw.room)
+        tw.publish_state(public=True)
+        # un enigma a stati può essersi completato durante la pausa
+        p = tw.active_puzzle()
+        if p is not None and p["data"].get("status") == "active":
+            tw.dispatch("puzzle_activated", puzzle_id=p["_id"], t=t)
+
+    def _restore_glitched(self, tw):
+        """Nodi rimasti in emergenza per colpa di un nodo spento: reset e stato degli attuatori."""
+        room = tw.room["data"]
         for node_id in room.get("emergency_glitch") or []:
             node = tw.nodes.get(node_id)
             if node is None:
@@ -213,14 +239,7 @@ class GameFlow(EventService):
                 extra = {k: v for k, v in st.items() if k not in ("action", "target")}
                 tw.send_command(node_id, st["action"], st["target"], **extra)
         room["emergency_glitch"] = []
-        room.update({"status": "running", "paused_at": None, "pause_reason": None})
-        room["last_event"] = {"type": "resumed", "text": "Partita ripresa", "t": t}
         tw.save(tw.room)
-        tw.publish_state(public=True)
-        # un enigma a stati può essersi completato durante la pausa
-        p = tw.active_puzzle()
-        if p is not None and p["data"].get("status") == "active":
-            tw.dispatch("puzzle_activated", puzzle_id=p["_id"], t=t)
 
     def end_game(self, tw, result, t):
         room = tw.room["data"]

@@ -68,7 +68,9 @@ class NodeController:
             if node is None:
                 return
             was_online = bool(node["data"].get("online"))
-            if msg.get("online") and not was_online:
+            # un nodo pubblica "online" solo quando si (ri)collega: se arriva mentre era già
+            # online si è riavviato senza che il broker lo desse offline (riavvio veloce)
+            if msg.get("online"):
                 self.reset_seq(node_id)
             tw.dispatch("node_status", node_id=node_id, online=bool(msg.get("online")),
                         battery=msg.get("battery"), was_online=was_online, t=tw.clock.now())
