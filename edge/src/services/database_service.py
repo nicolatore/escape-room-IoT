@@ -125,6 +125,12 @@ class DatabaseService:
             raise ConnectionError("Not connected to MongoDB")
         self.db[collection].insert_one(dict(doc))
 
+    def delete_docs(self, collection: str, query: Dict = None) -> int:
+        """Cancella i documenti liberi che corrispondono alla query (tutti se None)."""
+        if not self.is_connected():
+            raise ConnectionError("Not connected to MongoDB")
+        return self.db[collection].delete_many(query or {}).deleted_count
+
     def find_docs(self, collection: str, query: Dict = None, sort=None, limit: int = 0) -> List[Dict]:
         if not self.is_connected():
             raise ConnectionError("Not connected to MongoDB")

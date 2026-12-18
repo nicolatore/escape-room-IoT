@@ -96,6 +96,7 @@ Tutte con header `Authorization: Bearer <token>`.
 | POST | `/api/game/emergency/gm` | Emergenza dal game master: fine partita senza ripresa, scatola aperta |
 | POST | `/api/game/emergency` | Emergenza dal display giocatori (senza token): come sopra, segnalata col nome della squadra |
 | POST | `/api/game/config` | Carica un nuovo `room_config.json` (solo a stanza ferma) |
+| POST | `/api/game/stats/clear` | Cancella tutto lo storico delle partite: sull'edge e, tramite il bridge (`game/history/clear`), nel cloud |
 | GET | `/api/game/state` | Stato completo per la dashboard |
 
 ## Nodo offline: stallo e ripresa

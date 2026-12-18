@@ -75,6 +75,15 @@ def config():
     return jsonify({"version": version}), 200
 
 
+@game_api.route("/stats/clear", methods=["POST"])
+@gm_only
+def clear_stats():
+    """Pulsante "Clear statistiche": cancella tutto lo storico delle partite (edge e cloud)."""
+    tw = _twin()
+    with tw.lock:
+        return jsonify({"deleted": tw.clear_history()})
+
+
 @game_api.route("/emergency", methods=["POST"])
 def emergency():
     """Pulsante di emergenza sul display giocatori: niente token, deve funzionare sempre."""

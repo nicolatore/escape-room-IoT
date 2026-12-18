@@ -8,12 +8,13 @@ Il cloud serve solo a chi è fuori dalla stanza: la diretta e gli interventi deg
  │ Mosquitto    │ ── game/public ────────▶ │ Mosquitto    │ ◀────────────▶ │ telefoni     │
  │ :1883 :9001  │ ── game/access ────────▶ │ :1884        │                │ spettatori   │
  │              │ ── node/+/status ──────▶ │      │       │                └──────────────┘
- │              │ ── game/summary ───────▶ │      ▼       │
+ │              │ ── game/summary ───────▶ │      │       │
+ │              │ ── game/history/clear ─▶ │      ▼       │
  │              │ ◀── spectator/intervention ── backend   │  Flask :8000 + MongoDB
  └──────────────┘                          └──────────────┘
 ```
 
-- Le soluzioni non escono mai dalla LAN: il bridge porta in alto solo quei quattro topic.
+- Le soluzioni non escono mai dalla LAN: il bridge porta in alto solo quei cinque topic. `game/history/clear` arriva dal pulsante "Clear statistiche" del game master e cancella riassunti, interventi e spettatori delle partite passate (quelli della partita aperta restano).
 - Gli spettatori parlano solo con il backend, via HTTP. La diretta arriva con Server-Sent Events (`/api/stream`); il broker del cloud non è esposto.
 - Ogni interazione dall'alto verso la stanza è un `spectator/intervention` già validato (flowchart F12).
 
