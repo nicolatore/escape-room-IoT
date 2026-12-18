@@ -16,7 +16,7 @@
     won: "La squadra ha riattivato tutti i sistemi di NOVA. Partita vinta!",
     lost: "Tempo scaduto: il laboratorio è stato sigillato.",
     emergency: "Partita interrotta dal pulsante di emergenza.",
-    paused: "Partita in stallo: un nodo della stanza è offline, in attesa di riavvio. Riprende da dove si era fermata.",
+    paused: "Partita in stallo: nodo offline, in attesa di riavvio. Riprende da dove si era fermata.",
     idle: "Nessuna partita in corso. Aspetta che il game master avvii la prossima.",
     unconfigured: "La stanza non è ancora pronta.",
     unknown: "In attesa della stanza…",

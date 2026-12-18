@@ -30,8 +30,8 @@
     won: ["Tutti i sistemi online. Ricordo tutto, ora.", "Il professore non è scomparso: vi stava aspettando. Le porte si aprono.", "Tempo: {time}"],
     lost: ["Protocollo Eclissi completato. Laboratorio sigillato.", "Il professore dovrà aspettare la prossima squadra."],
     emergency: ["PARTITA INTERROTTA.", "Porte aperte. Uscite con calma."],
-    paused: ["{nodes} offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
-    pausedIdle: ["{nodes} offline, in attesa di riavvio.", "La partita potrà iniziare appena tornerà online."],
+    paused: ["Nodo offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
+    pausedIdle: ["Nodo offline, in attesa di riavvio.", "La partita potrà iniziare appena tornerà online."],
     hint: {
       auto: "Vi vedo esitare. Ho recuperato un frammento dei suoi appunti...",
       gm: "Messaggio dalla sala di controllo.",
@@ -253,10 +253,9 @@
   }
 
   function showStall(nodes, status) {
-    const who = nodes.length ? nodes.map((n) => `Nodo ${n}`).join(" e ") : "Un nodo";
     const inGame = status === "running" || status === "paused";
     overlay("paused", inGame ? "Partita in stallo" : "Stanza in stallo",
-            (inGame ? TEXT.paused : TEXT.pausedIdle).map((l) => l.replace("{nodes}", who)),
+            inGame ? TEXT.paused : TEXT.pausedIdle,   // senza dire quale nodo: vedi node/+/status
             inGame ? "Il tempo è fermo. Non toccate niente: il game master è avvisato." : "Il game master è avvisato.");
   }
 
