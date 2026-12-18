@@ -3,6 +3,7 @@
  * Riceve tutto dal broker dell'edge via MQTT su WebSocket:
  *   <prefix>game/state  (retained) stato della partita visto dai giocatori
  *   <prefix>game/alert            avvisi: qui si usano solo emergency e brute_force
+ *   <prefix>node/+/status (retained) nodi online/offline: con un nodo offline compare lo stallo
  * Non invia nulla: i giocatori agiscono sugli oggetti, non sullo schermo.
  *
  * Parametri opzionali nell'URL: ?broker=ws://host:9001&prefix=escape/room1/
@@ -15,6 +16,7 @@
   const PREFIX = params.get("prefix") || "escape/room1/";
   const INTRO_MS = 20000;
   const TOAST_MS = 7000;
+  const offlineNodes = new Set();   // dai messaggi node/<id>/status
 
   // Testi dalla storyline "Protocollo NOVA"
   const TEXT = {
@@ -29,6 +31,7 @@
     lost: ["Protocollo Eclissi completato. Laboratorio sigillato.", "Il professore dovrà aspettare la prossima squadra."],
     emergency: ["PARTITA INTERROTTA.", "Porte aperte. Uscite con calma."],
     paused: ["{nodes} offline, in attesa di riavvio.", "La partita riprenderà esattamente dal punto in cui si è fermata."],
+    pausedIdle: ["{nodes} offline, in attesa di riavvio.", "La partita potrà iniziare appena tornerà online."],
     hint: {
       auto: "Vi vedo esitare. Ho recuperato un frammento dei suoi appunti...",
       gm: "Messaggio dalla sala di controllo.",
@@ -218,8 +221,11 @@
     if (evKey && evKey !== lastEventKey && !firstState) onEvent(ev, s);
     lastEventKey = evKey;
 
-    // schermate a tutto schermo
-    if (status === "running") {
+    // schermate a tutto schermo. Lo stallo vale anche a partita ferma: con un nodo
+    // offline la stanza non è pronta, qualunque sia lo stato della partita.
+    const ended = status === "won" || status === "lost" || status === "emergency";
+    const stalled = ended ? [] : [...new Set([...(s.pause_nodes || []), ...offlineNodes])].sort();
+    if (status === "running" && !stalled.length) {
       const introKey = `intro-${s.match_id}`;
       if (!store.get(introKey) && !solved.length) {
         store.set(introKey, "1");
@@ -238,14 +244,20 @@
       overlay("lost", "Tempo scaduto", TEXT.lost, systems(solved.length, total));
     } else if (status === "emergency") {
       overlay("emergency", "Emergenza", TEXT.emergency, "");
-    } else if (status === "paused") {
-      const nodes = (s.pause_nodes && s.pause_nodes.length) ? s.pause_nodes.map((n) => `Nodo ${n}`).join(" e ") : "Un nodo";
-      overlay("paused", "Partita in stallo", TEXT.paused.map((l) => l.replace("{nodes}", nodes)),
-              "Il tempo è fermo. Non toccate niente: il game master è avvisato.");
+    } else if (status === "paused" || stalled.length) {
+      showStall(stalled, status);
     } else {
       overlay("waiting", "Protocollo NOVA", TEXT.waiting, "Il game master avvierà la partita.");
     }
     firstState = false;
+  }
+
+  function showStall(nodes, status) {
+    const who = nodes.length ? nodes.map((n) => `Nodo ${n}`).join(" e ") : "Un nodo";
+    const inGame = status === "running" || status === "paused";
+    overlay("paused", inGame ? "Partita in stallo" : "Stanza in stallo",
+            (inGame ? TEXT.paused : TEXT.pausedIdle).map((l) => l.replace("{nodes}", who)),
+            inGame ? "Il tempo è fermo. Non toccate niente: il game master è avvisato." : "Il game master è avvisato.");
   }
 
   function onEvent(ev, s) {
@@ -274,7 +286,7 @@
   client.on("connect", () => {
     setConn(true, "Collegato");
     firstState = true;   // al ricollegamento non ripetere l'ultimo evento
-    client.subscribe([`${PREFIX}game/state`, `${PREFIX}game/alert`], { qos: 1 });
+    client.subscribe([`${PREFIX}game/state`, `${PREFIX}game/alert`, `${PREFIX}node/+/status`], { qos: 1 });
     setTimeout(() => {   // broker raggiunto, ma l'edge non ha (ancora) pubblicato lo stato
       if (!state) overlay("waiting", "Protocollo NOVA", TEXT.waiting,
                           "Collegato al broker, ma nessuno stato dall'edge: controllate che app.py sia avviato.");
@@ -290,6 +302,11 @@
     if (t === "game/state") {
       state = msg;
       render(msg);
+    } else if (t.startsWith("node/") && t.endsWith("/status")) {
+      const id = t.split("/")[1];
+      if (msg.online === false) offlineNodes.add(id); else offlineNodes.delete(id);
+      if (state) render(state);
+      else if (offlineNodes.size) showStall([...offlineNodes].sort(), null);
     } else if (t === "game/alert") {
       if (msg.type === "brute_force") toast(TEXT.bruteForce, "bad");
       // l'emergenza arriva anche come stato "emergency": qui basta il game/state
